@@ -8,7 +8,6 @@ using System.Text;
 
 namespace nvidiaProfileInspector.Common
 {
-    /// <summary>Presets are .nip files next to the settings file.</summary>
     public class PresetService
     {
         private static string FileName => Path.Combine(UserSettings.GetProductDataFolder(), "presets.xml");
