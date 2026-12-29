@@ -438,6 +438,20 @@ namespace nvidiaProfileInspector.UI.Converters
         }
     }
 
+    /// <summary>Binds a radio button to a string property; the parameter is the button's value.</summary>
+    public class StringEqualsConverter : IValueConverter
+    {
+        public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+        {
+            return Equals(value as string, parameter as string);
+        }
+
+        public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+        {
+            return value is true ? parameter : Binding.DoNothing;
+        }
+    }
+
     internal static class IconResourceCache
     {
         private static readonly object SyncRoot = new object();

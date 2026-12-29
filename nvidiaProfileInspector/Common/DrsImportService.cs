@@ -125,6 +125,13 @@ namespace nvidiaProfileInspector.Common
                 .ToList();
         }
 
+        public Profile ReadProfile(string profileName, bool includePredefined)
+        {
+            Profile profile = null;
+            DrsSession((hSession) => profile = CreateProfileForExport(hSession, profileName, includePredefined));
+            return profile;
+        }
+
         private Profile CreateProfileForExport(IntPtr hSession, string profileName, bool includePredefined)
         {
             var result = new Profile();
@@ -213,9 +220,13 @@ namespace nvidiaProfileInspector.Common
 
         public string ImportProfiles(IEnumerable<string> filenames)
         {
+            return ImportProfiles(LoadAndMergeProfiles(filenames));
+        }
+
+        public string ImportProfiles(Profiles profiles)
+        {
             var sbFailedProfilesMessage = new StringBuilder();
             var appInUseHint = false;
-            var profiles = LoadAndMergeProfiles(filenames);
 
             DrsSession((hSession) =>
             {

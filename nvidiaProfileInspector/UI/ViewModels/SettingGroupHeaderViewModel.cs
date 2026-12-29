@@ -1,6 +1,7 @@
 namespace nvidiaProfileInspector.UI.ViewModels
 {
     using System;
+    using System.Text.RegularExpressions;
 
     /// <summary>
     /// Header row for a settings group in the flattened settings list. The settings list is
@@ -9,6 +10,8 @@ namespace nvidiaProfileInspector.UI.ViewModels
     /// </summary>
     public class SettingGroupHeaderViewModel : ViewModelBase
     {
+        public const string FavoritesKey = "⭐ Favorites";
+
         private readonly Action<SettingGroupHeaderViewModel> _onExpandedChanged;
         private bool _isExpanded;
 
@@ -20,6 +23,13 @@ namespace nvidiaProfileInspector.UI.ViewModels
         }
 
         public string Name { get; }
+
+        // Group names carry a "01 - " prefix that only controls their order.
+        public string Title =>
+            Name.Length == 0 ? "Other" :
+            Name == FavoritesKey ? "Favorites" : Regex.Replace(Name, @"^\d+\s*-\s*", "");
+
+        public string CountText => Count == 1 ? "1 setting" : $"{Count} settings";
 
         public int Count
         {

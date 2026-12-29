@@ -32,7 +32,7 @@ namespace nvidiaProfileInspector.UI.ViewModels
         }
     }
 
-    public class MainViewModel : ViewModelBase
+    public partial class MainViewModel : ViewModelBase
     {
         private readonly DrsSettingsMetaService _metaService;
         private readonly DrsSettingsService _settingService;
@@ -44,9 +44,6 @@ namespace nvidiaProfileInspector.UI.ViewModels
         private string _baseProfileName = "";
         private string _filterText = "";
         private string _applicationsText = "";
-        private bool _applicationsExpanded;
-        private bool _applicationsHasOverflow;
-        private string _settingDescription = "";
         private string _scanStatus = "";
         private bool _isDevMode;
         private int _scanProgress;
@@ -68,7 +65,6 @@ namespace nvidiaProfileInspector.UI.ViewModels
         private bool _valueSourceConstants = true;
         private bool _valueSourceReference = true;
         private bool _valueSourceScan = true;
-        private bool _modifiedOnly;
         private bool _showActiveFromDisabledSources = true;
         private bool _mergeDistinctValues = true;
         private bool _addPredefinedAppListToCommon;
@@ -79,7 +75,6 @@ namespace nvidiaProfileInspector.UI.ViewModels
         private bool _isFilterMenuOpen;
         private bool _isFilterAdvancedMode = true;
         private bool _showDescriptions = true;
-        private bool _isApplicationsCollapsed;
         private bool _showStatusFooter;
         private int _visibleSettingsCount;
         private DateTime _filterMenuClosedAt = DateTime.MinValue;
@@ -101,7 +96,6 @@ namespace nvidiaProfileInspector.UI.ViewModels
         private readonly ProfileBackupService _backupService;
         private bool _isAppearanceMenuOpen;
         private DateTime _appearanceMenuClosedAt = DateTime.MinValue;
-        private string _toolbarOrientation = "Top";
         private bool _isMidnightTheme;
         private bool _isCleanWhiteTheme;
         private bool _isSlateTheme;
@@ -242,35 +236,20 @@ namespace nvidiaProfileInspector.UI.ViewModels
 
         public string ResultsCountText => $"{VisibleSettingsCount} of {Settings.Count}";
 
-        public bool IsSettingsListEmpty => VisibleSettingsCount == 0;
+        public bool IsSettingsListEmpty => _settingsViewItems.Count == 0;
 
         public string EmptyStateHintText
         {
             get
             {
-                if (ModifiedOnly)
-                    return "Modified-only is on — turn it off to see everything.";
+                if (string.IsNullOrWhiteSpace(FilterText) && _settingsView == "Changed")
+                    return "You have not changed any settings in this profile.";
                 if (!string.IsNullOrWhiteSpace(FilterText))
                     return $"No settings match \"{FilterText.Trim()}\".";
                 return "No settings to show for this profile.";
             }
         }
 
-        public bool IsApplicationsCollapsed
-        {
-            get => _isApplicationsCollapsed;
-            set
-            {
-                if (SetProperty(ref _isApplicationsCollapsed, value, nameof(IsApplicationsCollapsed)))
-                {
-                    var settings = Common.Helper.UserSettings.LoadSettings();
-                    settings.ApplicationsCollapsed = value;
-                    settings.SaveSettings();
-                }
-            }
-        }
-
-        public int ApplicationsCount => Applications.Count;
 
         // The scanning progress footer always shows regardless of this setting.
         public bool ShowStatusFooter
@@ -421,21 +400,6 @@ namespace nvidiaProfileInspector.UI.ViewModels
 
         public bool IsScanAvailable => _scannerService?.CachedSettings != null && _scannerService.CachedSettings.Count > 0;
 
-        // Post-filter toggle (own button next to the source flyout): only show settings
-        // with a user override or an unsaved edit.
-        public bool ModifiedOnly
-        {
-            get => _modifiedOnly;
-            set
-            {
-                if (SetProperty(ref _modifiedOnly, value, nameof(ModifiedOnly)))
-                {
-                    RebuildSettingsView();
-                    SaveFilterPreferences();
-                }
-            }
-        }
-
         // Compact sub-option of the setting-source filter: surface settings that are active
         // in the current profile (predefined / global / user) regardless of their source.
         // Re-reads the profile.
@@ -461,28 +425,6 @@ namespace nvidiaProfileInspector.UI.ViewModels
             set => SetProperty(ref _applicationsText, value, nameof(ApplicationsText));
         }
 
-        // True while the applications area is expanded to show all rows; reset to
-        // single-row whenever a profile is (re)loaded in RefreshCurrentProfile.
-        public bool ApplicationsExpanded
-        {
-            get => _applicationsExpanded;
-            set => SetProperty(ref _applicationsExpanded, value, nameof(ApplicationsExpanded));
-        }
-
-        // Set by the applications panel: true when the apps don't fit in one row,
-        // which drives the visibility of the expand/collapse toggle.
-        public bool ApplicationsHasOverflow
-        {
-            get => _applicationsHasOverflow;
-            set => SetProperty(ref _applicationsHasOverflow, value, nameof(ApplicationsHasOverflow));
-        }
-
-        public string SettingDescription
-        {
-            get => _settingDescription;
-            set => SetProperty(ref _settingDescription, value, nameof(SettingDescription));
-        }
-
         public bool ShowDescriptions
         {
             get => _showDescriptions;
@@ -493,6 +435,8 @@ namespace nvidiaProfileInspector.UI.ViewModels
                     var settings = Common.Helper.UserSettings.LoadSettings();
                     settings.ShowDescriptions = value;
                     settings.SaveSettings();
+                    OnPropertyChanged(nameof(IsDetailsPanelVisible));
+                    OnPropertyChanged(nameof(CanShowDetailsPanel));
                 }
             }
         }
@@ -662,30 +606,6 @@ namespace nvidiaProfileInspector.UI.ViewModels
             }
         }
 
-        public string ToolbarOrientation
-        {
-            get => _toolbarOrientation;
-            set
-            {
-                var normalized = string.Equals(value, "Rail", StringComparison.OrdinalIgnoreCase) ? "Rail" : "Top";
-                if (SetProperty(ref _toolbarOrientation, normalized, nameof(ToolbarOrientation)))
-                {
-                    OnPropertyChanged(nameof(IsRailMode));
-                    OnPropertyChanged(nameof(IsTopMode));
-                    OnPropertyChanged(nameof(WindowMinWidth));
-                    var settings = Common.Helper.UserSettings.LoadSettings();
-                    settings.ToolbarOrientation = normalized;
-                    settings.SaveSettings();
-                }
-            }
-        }
-
-        public bool IsRailMode => string.Equals(_toolbarOrientation, "Rail", StringComparison.OrdinalIgnoreCase);
-
-        public bool IsTopMode => !IsRailMode;
-
-        public double WindowMinWidth => IsRailMode ? 950 : 1150;
-
         public bool IsMidnightTheme
         {
             get => _isMidnightTheme;
@@ -789,7 +709,6 @@ namespace nvidiaProfileInspector.UI.ViewModels
         public ICommand CopySettingIdCommand { get; private set; }
         public ICommand CopySettingsCommand { get; private set; }
         public ICommand ToggleDevModeCommand { get; private set; }
-        public ICommand NavigateToGlobalCommand { get; private set; }
         public ICommand RefreshCurrentProfileCommand { get; private set; }
         public ICommand ClearFilterCommand { get; private set; }
         public ICommand FocusFilterCommand { get; private set; }
@@ -809,9 +728,6 @@ namespace nvidiaProfileInspector.UI.ViewModels
         public ICommand SetDensityCommand { get; private set; }
         public ICommand SetTextRenderingCommand { get; private set; }
         public ICommand SetStatusBarCommand { get; private set; }
-        public ICommand SetToolbarOrientationCommand { get; private set; }
-        public ICommand ShowExportDialogCommand { get; private set; }
-        public ICommand ShowImportDialogCommand { get; private set; }
         public ICommand SetBackdropModeCommand { get; private set; }
         public ICommand ShowCustomSettingsOverrideInfoCommand { get; private set; }
 
@@ -985,6 +901,9 @@ namespace nvidiaProfileInspector.UI.ViewModels
 
         private void InitializeCommands()
         {
+            InitializeProfileCommands();
+            InitializeLayoutCommands();
+            InitializeReuseCommands();
             RefreshCommand = new RelayCommand(_ => RefreshAll());
             RefreshCurrentProfileCommand = new RelayCommand(_ =>
             {
@@ -1002,9 +921,7 @@ namespace nvidiaProfileInspector.UI.ViewModels
             OpenBitEditorCommand = new RelayCommand(OpenBitEditor, () => SelectedSetting != null);
             ResetValueCommand = new RelayCommand(ResetValue);
             CopySettingIdCommand = new RelayCommand(CopySettingId);
-            CopySettingsCommand = new RelayCommand(CopySettingsToClipboard);
             ToggleDevModeCommand = new RelayCommand(ToggleDevMode);
-            NavigateToGlobalCommand = new RelayCommand(_ => NavigateToGlobalProfile());
             ClearFilterCommand = new RelayCommand(_ => FilterText = "");
             FocusFilterCommand = new RelayCommand(_ => OnFocusFilter?.Invoke());
             ToggleFavoriteCommand = new RelayCommand(ToggleFavorite);
@@ -1022,9 +939,6 @@ namespace nvidiaProfileInspector.UI.ViewModels
             SetDensityCommand = new RelayCommand(param => ApplyDensity(param as string));
             SetTextRenderingCommand = new RelayCommand(param => ApplyTextRendering(param as string));
             SetStatusBarCommand = new RelayCommand(param => ApplyStatusBar(param as string));
-            SetToolbarOrientationCommand = new RelayCommand(param => ApplyToolbarOrientation(param as string));
-            ShowExportDialogCommand = new RelayCommand(_ => RequestExport());
-            ShowImportDialogCommand = new RelayCommand(_ => RequestImport());
             SetBackdropModeCommand = new RelayCommand(param => ApplyBackdropMode(param as string));
             ShowCustomSettingsOverrideInfoCommand = new RelayCommand(_ => ShowCustomSettingsOverrideInfo());
         }
@@ -1045,6 +959,7 @@ namespace nvidiaProfileInspector.UI.ViewModels
             OnPropertyChanged(nameof(CurrentProfile));
             OnPropertyChanged(nameof(IsGlobalProfile));
             OnPropertyChanged(nameof(ShowApplicationsArea));
+            NotifyCurrentProfileItem();
             UpdateStatusBarText();
             Services.DropdownTrace.Log($"startup first paint {startupWatch.ElapsedMilliseconds}ms");
 
@@ -1152,7 +1067,9 @@ namespace nvidiaProfileInspector.UI.ViewModels
             _valueSourceConstants = settings.ValueSourceConstants;
             _valueSourceReference = settings.ValueSourceReference;
             _valueSourceScan = settings.ValueSourceScan;
-            _modifiedOnly = settings.ModifiedOnly;
+            _settingsView = settings.SettingsView == "Changed" || settings.SettingsView == "Active" ? settings.SettingsView : "All";
+            _showHexColumn = settings.ShowHexColumn;
+            LoadProfileLists(settings);
             _showActiveFromDisabledSources = settings.ShowActiveFromDisabledSources;
             _mergeDistinctValues = settings.MergeDistinctValues;
             _addPredefinedAppListToCommon = settings.AddPredefinedAppListToCommon;
@@ -1161,15 +1078,9 @@ namespace nvidiaProfileInspector.UI.ViewModels
             _allowMetaFromInactiveSources = settings.AllowMetaFromInactiveSources;
             _showSettingIdInName = settings.ShowSettingIdInName;
             _isFilterAdvancedMode = settings.IsFilterAdvancedMode;
-            _isApplicationsCollapsed = settings.ApplicationsCollapsed;
             _showStatusFooter = settings.ShowStatusFooter;
             _showDescriptions = settings.ShowDescriptions;
             OnPropertyChanged(nameof(ShowDescriptions));
-            _toolbarOrientation = string.Equals(settings.ToolbarOrientation, "Rail", StringComparison.OrdinalIgnoreCase) ? "Rail" : "Top";
-            OnPropertyChanged(nameof(ToolbarOrientation));
-            OnPropertyChanged(nameof(IsRailMode));
-            OnPropertyChanged(nameof(IsTopMode));
-            OnPropertyChanged(nameof(WindowMinWidth));
             SettingItemViewModel.ShowSettingIdInName = _showSettingIdInName;
             ApplySettingsFontFamily();
 
@@ -1219,6 +1130,7 @@ namespace nvidiaProfileInspector.UI.ViewModels
         {
             OnPropertyChanged(nameof(IsGlobalProfile));
             OnPropertyChanged(nameof(ShowApplicationsArea));
+            NotifyCurrentProfileItem();
 
             // Defer to avoid blocking UI during selection
             await System.Windows.Application.Current.Dispatcher.BeginInvoke(
@@ -1228,6 +1140,7 @@ namespace nvidiaProfileInspector.UI.ViewModels
 
         private void OnFilterTextChanged()
         {
+            _groupsCollapsedInSearch.Clear();
             RebuildSettingsView();
         }
 
@@ -1235,24 +1148,12 @@ namespace nvidiaProfileInspector.UI.ViewModels
         {
             if (obj is SettingItemViewModel item)
             {
-                // Modified Only shows settings that are active (forced) or have an unsaved edit.
-                if (_modifiedOnly && !item.IsForced && !item.IsModified)
+                if (_settingsView == "Changed" && !item.IsUserDefined && !item.IsModified)
+                    return false;
+                if (_settingsView == "Active" && !item.IsForced && !item.IsModified)
                     return false;
 
-                if (string.IsNullOrWhiteSpace(_filterText))
-                    return true;
-
-                var query = _filterText.Trim();
-                string nameToCheck = item.DisplayName ?? "";
-                string altNamesToCheck = item.AlternateNames ?? "";
-
-                if (nameToCheck.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0)
-                    return true;
-                if (!string.IsNullOrEmpty(altNamesToCheck) &&
-                    altNamesToCheck.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0)
-                    return true;
-                if (item.SettingIdHex.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0)
-                    return true;
+                return !IsSearching || MatchesSearch(item, _filterText.Trim());
             }
             return false;
         }
@@ -1276,7 +1177,7 @@ namespace nvidiaProfileInspector.UI.ViewModels
         /// </summary>
         private void RebuildSettingsView()
         {
-            var hiddenGroups = GetHiddenSettingGroups();
+            var hiddenGroups = IsSearching ? _groupsCollapsedInSearch : GetHiddenSettingGroups();
             var viewItems = new List<object>(Settings.Count + 64);
 
             SettingGroupHeaderViewModel currentHeader = null;
@@ -1310,20 +1211,27 @@ namespace nvidiaProfileInspector.UI.ViewModels
 
             _settingsViewItems.ReplaceAll(viewItems);
 
-            var rows = 0;
-            foreach (var v in viewItems)
-                if (v is SettingItemViewModel)
-                    rows++;
+            var rows = groups.Sum(x => x.Items.Count);
             VisibleSettingsCount = rows;
             OnPropertyChanged(nameof(ResultsCountText));
             OnPropertyChanged(nameof(IsSettingsListEmpty));
             OnPropertyChanged(nameof(EmptyStateHintText));
             if (rows == 0)
-                Services.DropdownTrace.Log("view empty profile=" + (_currentProfile ?? "<global>") + " filter='" + _filterText + "' modifiedOnly=" + _modifiedOnly + " total=" + Settings.Count);
+                Services.DropdownTrace.Log("view empty profile=" + (_currentProfile ?? "<global>") + " filter='" + _filterText + "' view=" + _settingsView + " total=" + Settings.Count);
         }
 
         private void OnGroupExpandedChanged(SettingGroupHeaderViewModel header)
         {
+            if (IsSearching)
+            {
+                if (header.IsExpanded)
+                    _groupsCollapsedInSearch.Remove(header.Name);
+                else
+                    _groupsCollapsedInSearch.Add(header.Name);
+                RebuildSettingsView();
+                return;
+            }
+
             var hiddenGroups = GetHiddenSettingGroups();
             if (header.IsExpanded)
                 hiddenGroups.Remove(header.Name);
@@ -1348,21 +1256,11 @@ namespace nvidiaProfileInspector.UI.ViewModels
 
         private void OnSelectedSettingChanged()
         {
-            if (_selectedSetting == null)
-            {
-                SettingDescription = "";
-                return;
-            }
-
-            var description = _metaService.GetDescription(_selectedSetting.SettingId);
-            description = DlssHelper.ReplaceDlssVersions(description ?? "");
-            if (!string.IsNullOrEmpty(_selectedSetting.AlternateNames))
-                description = $"Alternate names: {_selectedSetting.AlternateNames}\r\n{description}";
-
-            SettingDescription = description?.Replace("\\r\\n", "\r\n") ?? "";
+            LoadDetailValues();
+            UpdateDetails();
 
             OnPropertyChanged(nameof(HasPendingChanges));
-            OnPropertyChanged(nameof(PendingChangesCount));
+            NotifyPendingCount();
         }
 
         public bool TryValidateSettingValue(SettingItemViewModel item, out string errorMessage)
@@ -1447,6 +1345,7 @@ namespace nvidiaProfileInspector.UI.ViewModels
 
             OnPropertyChanged(nameof(IsGlobalProfile));
             OnPropertyChanged(nameof(ShowApplicationsArea));
+            NotifyCurrentProfileItem();
 
             if (string.IsNullOrEmpty(lastCurrentProfile) || !_profileNames.Any(x => x.ProfileName == lastCurrentProfile))
                 SetCurrentProfile(_profileNames.FirstOrDefault()?.ProfileName, forceNotify: true);
@@ -1471,6 +1370,7 @@ namespace nvidiaProfileInspector.UI.ViewModels
                     Settings.Clear();
                     RebuildSettingsView();
                     Applications.Clear();
+                    UpdateVisibleApplications();
                 }
                 else
                 {
@@ -1482,6 +1382,7 @@ namespace nvidiaProfileInspector.UI.ViewModels
                 OnPropertyChanged(nameof(CurrentProfile));
                 OnPropertyChanged(nameof(IsGlobalProfile));
                 OnPropertyChanged(nameof(ShowApplicationsArea));
+                NotifyCurrentProfileItem();
             }
         }
 
@@ -1491,8 +1392,7 @@ namespace nvidiaProfileInspector.UI.ViewModels
             // Make sure freshly built rows pick up the current "setting id in name" option.
             SettingItemViewModel.ShowSettingIdInName = _showSettingIdInName;
 
-            // A freshly opened profile always starts collapsed to a single row.
-            ApplicationsExpanded = false;
+            _descriptionCache.Clear();
             Applications.Clear();
 
             var applications = new Dictionary<string, string>();
@@ -1501,10 +1401,11 @@ namespace nvidiaProfileInspector.UI.ViewModels
             ApplicationsText = string.Join(", ", applications.Select(x => x.Value));
             foreach (var app in applications)
                 Applications.Add(new ApplicationItem { Key = app.Key, Name = app.Value });
-            OnPropertyChanged(nameof(ApplicationsCount));
+            UpdateVisibleApplications();
 
             OnPropertyChanged(nameof(IsGlobalProfile));
             OnPropertyChanged(nameof(ShowApplicationsArea));
+            NotifyCurrentProfileItem();
 
             // Reloading the same profile (filter, theme or application changes) keeps unsaved edits.
             var pendingEdits = string.Equals(_loadedProfile, _currentProfile, StringComparison.OrdinalIgnoreCase)
@@ -1518,13 +1419,7 @@ namespace nvidiaProfileInspector.UI.ViewModels
                 if (item.IsSettingHidden && !_isDevMode)
                     continue;
 
-                var vm = new SettingItemViewModel(item);
-                var meta = _metaService.GetSettingMeta(item.SettingId);
-                vm.DwordValues = meta?.DwordValues;
-                vm.QwordValues = meta?.QwordValues;
-                vm.StringValues = meta?.StringValues;
-                vm.BinaryValues = meta?.BinaryValues;
-                tempSettings.Add(vm);
+                tempSettings.Add(CreateSettingRow(item));
             }
 
             // An edited setting stays listed even when the new filter would hide it.
@@ -1554,11 +1449,13 @@ namespace nvidiaProfileInspector.UI.ViewModels
             RebuildSettingsView();
             RestorePendingEdits(pendingEdits);
             OnPropertyChanged(nameof(HasPendingChanges));
-            OnPropertyChanged(nameof(PendingChangesCount));
+            NotifyPendingCount();
 
             // Re-fetch the description for the kept selection so a source/option change
             // (which can change the resolved description) is reflected without re-selecting.
             OnSelectedSettingChanged();
+
+            AddRecentProfile(_currentProfile);
         }
 
         // Value names can change with the source filters. An edit whose name is gone would be
@@ -1566,13 +1463,7 @@ namespace nvidiaProfileInspector.UI.ViewModels
         private string GetCurrentTextForEdit(SettingItemViewModel item)
         {
             var text = item.SelectedValue;
-            var shown = new SettingMeta
-            {
-                DwordValues = item.DwordValues,
-                QwordValues = item.QwordValues,
-                StringValues = item.StringValues,
-                BinaryValues = item.BinaryValues
-            };
+            var shown = item.GetShownMeta();
             var current = _metaService.GetSettingMeta(item.SettingId);
 
             switch (item.SettingType)
@@ -1639,6 +1530,7 @@ namespace nvidiaProfileInspector.UI.ViewModels
                 DiscardPendingChanges();
                 RefreshCurrentProfile();
                 ShowSnackbar("Settings applied successfully.", "Success");
+                _ = SuggestRestartAsync(_snackbarToken);
             }
         }
 
@@ -1671,7 +1563,13 @@ namespace nvidiaProfileInspector.UI.ViewModels
             }
 
             OnPropertyChanged(nameof(HasPendingChanges));
+            NotifyPendingCount();
+        }
+
+        private void NotifyPendingCount()
+        {
             OnPropertyChanged(nameof(PendingChangesCount));
+            OnPropertyChanged(nameof(PendingChangesText));
         }
 
         private void OnSettingItemPropertyChanged(object sender, PropertyChangedEventArgs e)
@@ -1679,7 +1577,16 @@ namespace nvidiaProfileInspector.UI.ViewModels
             if (e.PropertyName == nameof(SettingItemViewModel.IsModified))
             {
                 OnPropertyChanged(nameof(HasPendingChanges));
-                OnPropertyChanged(nameof(PendingChangesCount));
+                NotifyPendingCount();
+                UpdatePendingCounts();
+            }
+
+            if (ReferenceEquals(sender, _selectedSetting)
+                && (e.PropertyName == nameof(SettingItemViewModel.IsModified)
+                    || e.PropertyName == nameof(SettingItemViewModel.SelectedValue)
+                    || e.PropertyName == nameof(SettingItemViewModel.IsFavorite)))
+            {
+                UpdateDetails();
             }
         }
 
@@ -1769,24 +1676,14 @@ namespace nvidiaProfileInspector.UI.ViewModels
             if (!ConfirmPendingChanges())
                 return false;
 
-            var dialog = new Views.Dialogs.InputDialog("Create Profile",
-            "Enter a unique name for your new custom driver profile.",
-            nameProposal ?? "", false, (val) =>
-            {
-                if (string.IsNullOrWhiteSpace(val)) return "Expected is a unique profile name.";
-                if (_profileNames.Any(p => p.ProfileName.Equals(val, StringComparison.OrdinalIgnoreCase)))
-                    return "Profile name must be unique.";
-                return null;
-            });
-            dialog.Owner = App.Current.MainWindow;
-
-            if (dialog.ShowDialog() == true && !string.IsNullOrWhiteSpace(dialog.InputValue))
+            var name = AskForProfileName("Create Profile", "Enter a unique name for your new custom driver profile.", nameProposal);
+            if (name != null)
             {
                 try
                 {
-                    _settingService.CreateProfile(dialog.InputValue, applicationName);
-                    AddModifiedProfileToCache(dialog.InputValue, isUserDefined: true);
-                    RefreshProfilesCombo(dialog.InputValue);
+                    _settingService.CreateProfile(name, applicationName);
+                    AddModifiedProfileToCache(name, isUserDefined: true);
+                    RefreshProfilesCombo(name);
                     return true;
                 }
                 catch (Exception ex)
@@ -2160,7 +2057,7 @@ namespace nvidiaProfileInspector.UI.ViewModels
             if (_selectedSetting == null)
                 return;
 
-            var rawValue = _selectedSetting.ValueRaw;
+            var rawValue = _selectedSetting.ShownValueRaw ?? "";
             if (rawValue.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
                 rawValue = rawValue.Substring(2);
 
@@ -2186,37 +2083,22 @@ namespace nvidiaProfileInspector.UI.ViewModels
             {
                 item.ResetToOriginalValue();
                 OnPropertyChanged(nameof(HasPendingChanges));
-                OnPropertyChanged(nameof(PendingChangesCount));
+                NotifyPendingCount();
                 return;
             }
 
-            if (_selectedSetting == null || !_selectedSetting.IsUserDefined)
+            item = parameter as SettingItemViewModel ?? _selectedSetting;
+            if (item == null || !item.IsUserDefined)
                 return;
 
-            var selectedSettingId = _selectedSetting.SettingId;
-            var settingName = _selectedSetting.DisplayName;
+            var selectedSettingId = item.SettingId;
+            var settingName = item.DisplayName;
 
             bool removeFromModified;
             _settingService.ResetValue(_currentProfile, selectedSettingId, out removeFromModified);
             RefreshCurrentProfile();
 
             ShowSnackbar($"\"{settingName}\" restored to NVIDIA default.", "Success");
-        }
-
-        private void CopySettingsToClipboard()
-        {
-            var sb = new System.Text.StringBuilder();
-            sb.AppendLine($"### NVIDIA PROFILE INSPECTOR ###");
-            sb.AppendLine($"Profile: {_currentProfile}");
-            sb.AppendLine();
-
-            foreach (var item in Settings.Where(x => x.IsUserDefined))
-            {
-                sb.AppendLine($"{item.DisplayName,-40} {item.SelectedValue}");
-            }
-
-            Clipboard.SetText(sb.ToString());
-            ShowSnackbar("Settings copied to clipboard!", "Success");
         }
 
         // Double-click on a setting name copies its setting id to the clipboard.
@@ -2227,7 +2109,7 @@ namespace nvidiaProfileInspector.UI.ViewModels
 
             try
             {
-                Clipboard.SetText(item.SettingIdHex);
+                CopyToClipboard(new DataObject(item.SettingIdHex));
                 ShowSnackbar($"Setting ID {item.SettingIdHex} copied to clipboard.", "Success");
             }
             catch
@@ -2259,12 +2141,6 @@ namespace nvidiaProfileInspector.UI.ViewModels
         {
             IsDevMode = !IsDevMode;
             RefreshCurrentProfile();
-        }
-
-        private void NavigateToGlobalProfile()
-        {
-            if (_profileNames.Count > 0)
-                TrySwitchProfile(_profileNames[0].ProfileName);
         }
 
         private void ToggleFavorite(object parameter)
@@ -2391,7 +2267,8 @@ namespace nvidiaProfileInspector.UI.ViewModels
             settings.ValueSourceConstants = _valueSourceConstants;
             settings.ValueSourceReference = _valueSourceReference;
             settings.ValueSourceScan = _valueSourceScan;
-            settings.ModifiedOnly = _modifiedOnly;
+            settings.SettingsView = _settingsView;
+            settings.ShowHexColumn = _showHexColumn;
             settings.ShowActiveFromDisabledSources = _showActiveFromDisabledSources;
             settings.MergeDistinctValues = _mergeDistinctValues;
             settings.AddPredefinedAppListToCommon = _addPredefinedAppListToCommon;
@@ -2497,7 +2374,8 @@ namespace nvidiaProfileInspector.UI.ViewModels
             _valueSourceConstants = true;
             _valueSourceReference = true;
             _valueSourceScan = true;
-            _modifiedOnly = false;
+            _settingsView = "All";
+            _showHexColumn = false;
             _showActiveFromDisabledSources = true;
             _mergeDistinctValues = true;
             _addPredefinedAppListToCommon = true;
@@ -2516,7 +2394,11 @@ namespace nvidiaProfileInspector.UI.ViewModels
             OnPropertyChanged(nameof(ValueSourceConstants));
             OnPropertyChanged(nameof(ValueSourceReference));
             OnPropertyChanged(nameof(ValueSourceScan));
-            OnPropertyChanged(nameof(ModifiedOnly));
+            OnPropertyChanged(nameof(SettingsView));
+            OnPropertyChanged(nameof(ShowHexColumn));
+            OnPropertyChanged(nameof(HexColumnWidth));
+            OnPropertyChanged(nameof(IsDetailsPanelVisible));
+            OnPropertyChanged(nameof(CanShowDetailsPanel));
             OnPropertyChanged(nameof(ShowActiveFromDisabledSources));
             OnPropertyChanged(nameof(MergeDistinctValues));
             OnPropertyChanged(nameof(AddPredefinedAppListToCommon));
@@ -2597,11 +2479,6 @@ namespace nvidiaProfileInspector.UI.ViewModels
                 ShowStatusFooter = !ShowStatusFooter;
             else
                 ShowStatusFooter = string.Equals(mode, "Show", StringComparison.OrdinalIgnoreCase);
-        }
-
-        private void ApplyToolbarOrientation(string mode)
-        {
-            ToolbarOrientation = mode;
         }
 
         private void ApplyBackdropMode(string mode)
@@ -2768,7 +2645,10 @@ namespace nvidiaProfileInspector.UI.ViewModels
                 ScanProgress = 0;
                 _taskbarList = null;
                 _windowHandle = IntPtr.Zero;
+                OnSelectedSettingChanged();
             }
+
+            _ = RefreshRunningGameAsync();
         }
 
         private async Task CheckForUpdatesAsync()

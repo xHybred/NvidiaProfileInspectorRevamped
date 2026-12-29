@@ -42,7 +42,7 @@ namespace nvidiaProfileInspector.UI.ViewModels
         private void UpdateGroupNameForDisplay()
         {
             if (_isFavorite)
-                _cachedGroupNameForDisplay = "⭐ Favorites";
+                _cachedGroupNameForDisplay = SettingGroupHeaderViewModel.FavoritesKey;
             else
                 _cachedGroupNameForDisplay = GroupName;
         }
@@ -167,6 +167,41 @@ namespace nvidiaProfileInspector.UI.ViewModels
         public string SettingText => _item.SettingText;
         public string ValueText => _item.ValueText;
         public string ValueRaw => _item.ValueRaw;
+
+        // The raw value of what is shown, including an unsaved edit. Null when the edit is no valid value.
+        public string ShownValueRaw
+        {
+            get
+            {
+                if (!IsModified)
+                    return ValueRaw;
+
+                var shown = GetShownMeta();
+                switch (SettingType)
+                {
+                    case NVDRS_SETTING_TYPE.NVDRS_DWORD_TYPE:
+                        return DrsUtil.TryParseDwordSettingValue(shown, SelectedValue, out var dword) ? DrsUtil.GetDwordString(dword) : null;
+                    case NVDRS_SETTING_TYPE.NVDRS_QWORD_TYPE:
+                        return DrsUtil.TryParseQwordSettingValue(shown, SelectedValue, out var qword) ? DrsUtil.GetQwordString(qword) : null;
+                    case NVDRS_SETTING_TYPE.NVDRS_WSTRING_TYPE:
+                        return DrsUtil.ParseStringSettingValue(shown, SelectedValue);
+                    default:
+                        return SelectedValue;
+                }
+            }
+        }
+
+        public SettingMeta GetShownMeta()
+        {
+            return new SettingMeta
+            {
+                DwordValues = DwordValues,
+                QwordValues = QwordValues,
+                StringValues = StringValues,
+                BinaryValues = BinaryValues
+            };
+        }
+
         public string OldValueText => IsInheritedGlobalValue ? $"{ValueText} (global)" : ValueText;
         public string GroupName => _item.GroupName;
 
@@ -184,6 +219,12 @@ namespace nvidiaProfileInspector.UI.ViewModels
         public bool IsUserDefined => State == SettingState.UserdefinedSetting;
         public bool IsNvidiaSetting => State == SettingState.NvidiaSetting;
         public bool IsGlobalSetting => State == SettingState.GlobalSetting;
+
+        // Who set the value that is shown.
+        public string SourceLabel =>
+            IsModified || IsUserDefined ? "You" :
+            IsGlobalSetting ? "Global" :
+            IsNvidiaSetting ? "NVIDIA" : "Default";
 
         // "Forced" = the setting has an explicit value in the profile (predefined, global
         // or user), i.e. it is not sitting at the untouched driver default.
@@ -217,8 +258,9 @@ namespace nvidiaProfileInspector.UI.ViewModels
                 var wasModified = IsModified;
                 if (SetProperty(ref _selectedValue, value, nameof(SelectedValue)))
                 {
+                    OnPropertyChanged(nameof(ShownValueRaw));
                     if (wasModified != IsModified)
-                        OnPropertyChanged(nameof(IsModified));
+                        NotifyModified();
                 }
             }
         }
@@ -239,6 +281,13 @@ namespace nvidiaProfileInspector.UI.ViewModels
             }
         }
 
+        private void NotifyModified()
+        {
+            OnPropertyChanged(nameof(ShownValueRaw));
+            OnPropertyChanged(nameof(IsModified));
+            OnPropertyChanged(nameof(SourceLabel));
+        }
+
         public void MarkInheritedGlobalOverrideModified()
         {
             if (IsInheritedGlobalValue && !string.IsNullOrEmpty(_selectedValue))
@@ -252,7 +301,7 @@ namespace nvidiaProfileInspector.UI.ViewModels
             SelectedValue = _originalValue;
 
             if (wasModified != IsModified)
-                OnPropertyChanged(nameof(IsModified));
+                NotifyModified();
         }
 
         public SettingItem OriginalItem
@@ -272,7 +321,7 @@ namespace nvidiaProfileInspector.UI.ViewModels
                     InvalidateValueNameItems();
                     OnPropertyChanged(nameof(DisplayName));
                     OnPropertyChanged(nameof(GroupNameForDisplay));
-                    OnPropertyChanged(nameof(IsModified));
+                    NotifyModified();
                 }
             }
         }
@@ -285,7 +334,7 @@ namespace nvidiaProfileInspector.UI.ViewModels
             _isInheritedGlobalOverrideModified = value;
 
             if (wasModified != IsModified)
-                OnPropertyChanged(nameof(IsModified));
+                NotifyModified();
         }
 
         private List<SettingValue<uint>> _dwordValues;

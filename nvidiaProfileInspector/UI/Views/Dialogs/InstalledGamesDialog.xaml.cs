@@ -6,6 +6,7 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -32,6 +33,10 @@ namespace nvidiaProfileInspector.UI.Views.Dialogs
         private bool _showStartMenu = true;
 
         public event PropertyChangedEventHandler PropertyChanged;
+
+        public ObservableCollection<RunningAppItem> RunningApps { get; } = new ObservableCollection<RunningAppItem>();
+
+        public bool HasRunningApps => RunningApps.Count > 0;
 
         public ObservableCollection<GameTile> Tiles { get; } = new ObservableCollection<GameTile>();
 
@@ -218,10 +223,30 @@ namespace nvidiaProfileInspector.UI.Views.Dialogs
             catch { }
         }
 
+        private async Task LoadRunningAppsAsync()
+        {
+            foreach (var app in await _viewModel.GetRunningAppsAsync())
+                RunningApps.Add(app);
+            OnPropertyChanged(nameof(HasRunningApps));
+        }
+
+        private void RunningApp_Click(object sender, RoutedEventArgs e)
+        {
+            if ((sender as FrameworkElement)?.DataContext is not RunningAppItem app)
+                return;
+
+            var opened = app.HasProfile
+                ? _viewModel.SelectProfile(app.ProfileName)
+                : _viewModel.ShowCreateProfileDialog(app.Title, app.ExePath.Replace('\\', '/').ToLowerInvariant());
+            if (opened)
+                Close();
+        }
+
         private async void InstalledGamesDialog_Loaded(object sender, RoutedEventArgs e)
         {
             RestorePlacement();
             FilterBox.Focus();
+            _ = LoadRunningAppsAsync();
             if (_gamesService.HasCachedResults)
             {
                 _allGames = _gamesService.GetCachedResults();

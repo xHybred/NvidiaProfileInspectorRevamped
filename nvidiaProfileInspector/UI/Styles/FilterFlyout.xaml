@@ -5,85 +5,6 @@
         <ResourceDictionary Source="/UI/Styles/Icons.xaml" />
     </ResourceDictionary.MergedDictionaries>
 
-    <!--  Source filter button (opens the flyout)  -->
-    <Style x:Key="FilterSourceButtonStyle" TargetType="Button">
-        <Setter Property="Background" Value="{DynamicResource Layer2BackgroundBrush}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderBrush}" />
-        <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="Width" Value="40" />
-        <Setter Property="Height" Value="36" />
-        <Setter Property="Cursor" Value="Hand" />
-        <Setter Property="Padding" Value="0" />
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="Button">
-                    <Border
-                        x:Name="border"
-                        Background="{TemplateBinding Background}"
-                        BorderBrush="{TemplateBinding BorderBrush}"
-                        BorderThickness="{TemplateBinding BorderThickness}"
-                        CornerRadius="4"
-                        SnapsToDevicePixels="True">
-                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    </Border>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="border" Property="Background" Value="{DynamicResource Layer3BackgroundBrush}" />
-                            <Setter TargetName="border" Property="BorderBrush" Value="{DynamicResource ControlBorderHoverBrush}" />
-                        </Trigger>
-                        <DataTrigger Binding="{Binding IsFilterMenuOpen}" Value="True">
-                            <Setter TargetName="border" Property="Background" Value="{DynamicResource Layer3BackgroundBrush}" />
-                            <Setter TargetName="border" Property="BorderBrush" Value="{DynamicResource ControlBorderHoverBrush}" />
-                        </DataTrigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
-
-    <!--  Modified-only toggle (own button next to the flyout)  -->
-    <Style x:Key="ModifiedOnlyToggleStyle" TargetType="ToggleButton">
-        <Setter Property="Background" Value="{DynamicResource Layer2BackgroundBrush}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderBrush}" />
-        <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="Width" Value="40" />
-        <Setter Property="Height" Value="36" />
-        <Setter Property="Cursor" Value="Hand" />
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="ToggleButton">
-                    <Border
-                        x:Name="border"
-                        Background="{TemplateBinding Background}"
-                        BorderBrush="{TemplateBinding BorderBrush}"
-                        BorderThickness="{TemplateBinding BorderThickness}"
-                        CornerRadius="4"
-                        SnapsToDevicePixels="True">
-                        <Path
-                            x:Name="icon"
-                            Width="15"
-                            Height="15"
-                            HorizontalAlignment="Center"
-                            VerticalAlignment="Center"
-                            Data="{StaticResource IconEdit}"
-                            Fill="{DynamicResource TextSecondaryBrush}"
-                            Stretch="Uniform" />
-                    </Border>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="border" Property="BorderBrush" Value="{DynamicResource ControlBorderHoverBrush}" />
-                        </Trigger>
-                        <Trigger Property="IsChecked" Value="True">
-                            <Setter TargetName="border" Property="Background" Value="{DynamicResource Layer3BackgroundBrush}" />
-                            <Setter TargetName="border" Property="BorderBrush" Value="{DynamicResource WarningBrush}" />
-                            <Setter TargetName="icon" Property="Fill" Value="{DynamicResource WarningBrush}" />
-                        </Trigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
-
     <!--  Flyout category header  -->
     <Style x:Key="FilterFlyoutCategoryHeaderStyle" TargetType="TextBlock">
         <Setter Property="Margin" Value="6,4,6,4" />
@@ -181,15 +102,6 @@
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
-    </Style>
-
-    <!--  Toolbar rail buttons: compact variant of the filter source button  -->
-    <Style
-        x:Key="RailButtonStyle"
-        BasedOn="{StaticResource FilterSourceButtonStyle}"
-        TargetType="Button">
-        <Setter Property="Width" Value="32" />
-        <Setter Property="Height" Value="32" />
     </Style>
 
     <!--  Flyout footer button (Restore defaults)  -->

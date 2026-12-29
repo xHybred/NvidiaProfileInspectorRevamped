@@ -216,16 +216,19 @@ namespace nvidiaProfileInspector.UI.Behaviors
             if (viewportWidth <= 0)
                 return;
 
-            const double iconColumnWidth = 32d;
             const double favoriteColumnWidth = 32d;
-            var fixedWidth = iconColumnWidth + favoriteColumnWidth + GetHexColumnWidth(listBox);
+            const double editedColumnWidth = 14d;
+            const double sourceColumnWidth = 80d;
+            const double rowInset = 24d;
+            var fixedWidth = rowInset + favoriteColumnWidth + editedColumnWidth + sourceColumnWidth + GetHexColumnWidth(listBox);
             var availableWidth = Math.Max(0, viewportWidth - fixedWidth);
             var totalStarWidth = Math.Max(0, settingStarWidth) + Math.Max(0, valueStarWidth);
             if (totalStarWidth <= 0)
                 return;
 
-            var settingWidth = availableWidth * settingStarWidth / totalStarWidth;
-            var valueWidth = availableWidth * valueStarWidth / totalStarWidth;
+            // Capped so a value stays close to its name in a wide window.
+            var settingWidth = Math.Min(460d, availableWidth * settingStarWidth / totalStarWidth);
+            var valueWidth = Math.Min(560d, availableWidth * valueStarWidth / totalStarWidth);
 
             listBox.SetValue(CalculatedSettingColumnWidthProperty, Math.Max(GetSettingColumnMinWidth(listBox), settingWidth));
             listBox.SetValue(CalculatedValueColumnWidthProperty, Math.Max(GetValueColumnMinWidth(listBox), valueWidth));

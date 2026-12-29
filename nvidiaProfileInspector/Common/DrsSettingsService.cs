@@ -559,6 +559,47 @@ namespace nvidiaProfileInspector.Common
         }
 
 
+        public SettingItem GetSettingItem(string profileName, uint settingId)
+        {
+            return DrsSession((hSession) => ReadSettingItem(hSession, GetProfileHandle(hSession, profileName), settingId));
+        }
+
+        private SettingItem ReadSettingItem(IntPtr hSession, IntPtr hProfile, uint settingId)
+        {
+            var setting = ReadSetting(hSession, hProfile, settingId);
+            return setting != null
+                ? CreateSettingItem(setting.Value)
+                : CreateSettingItem(new NVDRS_SETTING() { settingId = settingId }, true);
+        }
+
+        /// <summary>Reads the global value of a setting and the value NVIDIA ships for it.</summary>
+        public void GetReferenceValues(string profileName, uint settingId, out string globalValue, out string nvidiaValue)
+        {
+            string global = null;
+            string nvidia = null;
+            DrsSession((hSession) =>
+            {
+                var hGlobal = GetProfileHandle(hSession, null);
+                global = ReadSettingItem(hSession, hGlobal, settingId).ValueText;
+                nvidia = ReadPredefinedValue(hSession, GetProfileHandle(hSession, profileName), settingId)
+                    ?? ReadPredefinedValue(hSession, hGlobal, settingId)
+                    ?? CreateSettingItem(new NVDRS_SETTING() { settingId = settingId }, true).ValueText;
+            });
+            globalValue = global;
+            nvidiaValue = nvidia;
+        }
+
+        private string ReadPredefinedValue(IntPtr hSession, IntPtr hProfile, uint settingId)
+        {
+            var setting = ReadSetting(hSession, hProfile, settingId);
+            if (setting == null || setting.Value.isPredefinedValid != 1)
+                return null;
+
+            var predefined = setting.Value;
+            predefined.isCurrentPredefined = 1;
+            return CreateSettingItem(predefined).ValueText;
+        }
+
         public List<SettingItem> GetSettingsForProfile(string profileName, bool showActiveFromDisabledSources, ref Dictionary<string, string> applications)
         {
             var result = new List<SettingItem>();

@@ -40,8 +40,6 @@ namespace nvidiaProfileInspector.Common.Helper
 
         public bool IsFilterAdvancedMode { get; set; } = true;
 
-        public bool ApplicationsCollapsed { get; set; } = false;
-
         public bool ShowStatusFooter { get; set; } = false;
 
         public bool GamesWindowMaximized { get; set; } = false;
@@ -55,8 +53,6 @@ namespace nvidiaProfileInspector.Common.Helper
         public double GamesWindowHeight { get; set; }
 
         public bool ShowDescriptions { get; set; } = true;
-
-        public string ToolbarOrientation { get; set; } = "Top";
 
         public int SettingsVersion { get; set; } = 0;
 
@@ -89,8 +85,14 @@ namespace nvidiaProfileInspector.Common.Helper
 
         public bool ValueSourceScan { get; set; } = true;
 
-        // Post-filter: only show settings with a user override or an unsaved edit.
-        public bool ModifiedOnly { get; set; } = false;
+        // Which settings are listed: "All", "Changed" or "Active".
+        public string SettingsView { get; set; } = "All";
+
+        public bool ShowHexColumn { get; set; } = false;
+
+        public List<string> PinnedProfiles { get; set; } = new List<string>();
+
+        public List<string> RecentProfiles { get; set; } = new List<string>();
 
         // When true, settings that are active in the current profile (predefined, global,
         // or user value) appear regardless of whether their setting source is enabled.

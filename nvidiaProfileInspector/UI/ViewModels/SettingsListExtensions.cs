@@ -15,6 +15,7 @@ namespace nvidiaProfileInspector.UI.ViewModels
                 return;
 
             target.OriginalItem = source.OriginalItem;
+            target.IsFavorite = source.IsFavorite;
 
             // When the list is only reordered, source and target can be the same instance.
             // Reapplying value sources in that case invalidates the combo box item source and

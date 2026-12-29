@@ -272,8 +272,21 @@
                         BorderBrush="{TemplateBinding BorderBrush}"
                         BorderThickness="{TemplateBinding BorderThickness}"
                         CornerRadius="{StaticResource OverlayCornerRadius}">
-                        <StackPanel Margin="0,2" IsItemsHost="True" />
+                        <StackPanel Margin="0,2" Grid.IsSharedSizeScope="True" IsItemsHost="True" />
                     </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="{x:Static MenuItem.SeparatorStyleKey}" TargetType="Separator">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Separator">
+                    <Border
+                        Height="1"
+                        Margin="8,4"
+                        Background="{DynamicResource ControlBorderBrush}" />
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
@@ -315,9 +328,40 @@
                                 VerticalAlignment="Center"
                                 Foreground="{DynamicResource TextSecondaryBrush}"
                                 Text="{TemplateBinding InputGestureText}" />
+                            <Path
+                                x:Name="SubmenuArrow"
+                                Grid.Column="2"
+                                Margin="20,0,0,0"
+                                HorizontalAlignment="Right"
+                                VerticalAlignment="Center"
+                                Data="M0,0 L4,4 L0,8 Z"
+                                Fill="{DynamicResource TextSecondaryBrush}"
+                                Visibility="Collapsed" />
+                            <Popup
+                                x:Name="PART_Popup"
+                                AllowsTransparency="True"
+                                Focusable="False"
+                                HorizontalOffset="8"
+                                IsOpen="{Binding IsSubmenuOpen, RelativeSource={RelativeSource TemplatedParent}}"
+                                Placement="Right"
+                                VerticalOffset="-12">
+                                <Border
+                                    Padding="4"
+                                    Background="{DynamicResource Layer3BackgroundBrush}"
+                                    BorderBrush="{DynamicResource ControlBorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="{StaticResource OverlayCornerRadius}">
+                                    <ScrollViewer MaxHeight="420" VerticalScrollBarVisibility="Auto">
+                                        <StackPanel Margin="0,2" Grid.IsSharedSizeScope="True" IsItemsHost="True" />
+                                    </ScrollViewer>
+                                </Border>
+                            </Popup>
                         </Grid>
                     </Border>
                     <ControlTemplate.Triggers>
+                        <Trigger Property="Role" Value="SubmenuHeader">
+                            <Setter TargetName="SubmenuArrow" Property="Visibility" Value="Visible" />
+                        </Trigger>
                         <Trigger Property="IsHighlighted" Value="True">
                             <Setter TargetName="border" Property="Background" Value="{DynamicResource ControlBorderBrush}" />
                         </Trigger>

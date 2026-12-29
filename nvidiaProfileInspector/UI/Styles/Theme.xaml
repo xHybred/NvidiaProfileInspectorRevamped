@@ -14,6 +14,7 @@
         <ResourceDictionary Source="/UI/Styles/Common.xaml" />
         <ResourceDictionary Source="/UI/Styles/Applications.xaml" />
         <ResourceDictionary Source="/UI/Styles/FilterFlyout.xaml" />
+        <ResourceDictionary Source="/UI/Styles/MainLayout.xaml" />
     </ResourceDictionary.MergedDictionaries>
 
     <!--  Font used by the settings list and value list. Switches to Consolas together with
