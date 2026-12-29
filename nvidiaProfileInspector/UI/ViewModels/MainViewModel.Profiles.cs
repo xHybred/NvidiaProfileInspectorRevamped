@@ -88,7 +88,6 @@ namespace nvidiaProfileInspector.UI.ViewModels
 
         public bool IsProfilePickerEmpty => ProfilePickerItems.Count == 0;
 
-        /// <summary>Pinned and recent profiles other than the current one.</summary>
         public List<string> GetSuggestedProfiles()
         {
             return new[] { DrsSettingsService.GlobalProfileName }

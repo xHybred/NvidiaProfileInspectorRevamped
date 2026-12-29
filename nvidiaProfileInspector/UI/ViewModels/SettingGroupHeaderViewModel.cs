@@ -1,7 +1,7 @@
 namespace nvidiaProfileInspector.UI.ViewModels
 {
+    using nvidiaProfileInspector.Common.Meta;
     using System;
-    using System.Text.RegularExpressions;
 
     /// <summary>
     /// Header row for a settings group in the flattened settings list. The settings list is
@@ -15,19 +15,17 @@ namespace nvidiaProfileInspector.UI.ViewModels
         private readonly Action<SettingGroupHeaderViewModel> _onExpandedChanged;
         private bool _isExpanded;
 
-        public SettingGroupHeaderViewModel(string name, bool isExpanded, Action<SettingGroupHeaderViewModel> onExpandedChanged)
+        public SettingGroupHeaderViewModel(string name, Action<SettingGroupHeaderViewModel> onExpandedChanged)
         {
             Name = name ?? "";
-            _isExpanded = isExpanded;
             _onExpandedChanged = onExpandedChanged;
         }
 
         public string Name { get; }
 
-        // Group names carry a "01 - " prefix that only controls their order.
         public string Title =>
             Name.Length == 0 ? "Other" :
-            Name == FavoritesKey ? "Favorites" : Regex.Replace(Name, @"^\d+\s*-\s*", "");
+            Name == FavoritesKey ? "Favorites" : SettingGroupName.GetTitle(Name);
 
         public string CountText => Count == 1 ? "1 setting" : $"{Count} settings";
 
@@ -64,6 +62,12 @@ namespace nvidiaProfileInspector.UI.ViewModels
                 if (SetProperty(ref _isExpanded, value, nameof(IsExpanded)))
                     _onExpandedChanged?.Invoke(this);
             }
+        }
+
+        /// <summary>Changes the state without reporting a click.</summary>
+        public void ShowExpanded(bool isExpanded)
+        {
+            SetProperty(ref _isExpanded, isExpanded, nameof(IsExpanded));
         }
     }
 }

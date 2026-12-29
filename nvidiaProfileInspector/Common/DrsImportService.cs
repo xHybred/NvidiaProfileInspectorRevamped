@@ -65,11 +65,11 @@ namespace nvidiaProfileInspector.Common
                 return;
             }
 
-            DrsSession((hSession) =>
+            DrsSessionScope.EmptyDrsSession((hSession) =>
             {
                 LoadSettingsFileEx(hSession, filename);
                 SaveSettings(hSession);
-            }, forceNonGlobalSession: true, preventLoadSettings: true);
+            });
 
             // The shared session still holds the old profiles and would write them back on its next save.
             DrsSessionScope.DestroyGlobalSession();
@@ -179,11 +179,6 @@ namespace nvidiaProfileInspector.Common
             return result;
         }
 
-        public string ImportProfiles(string filename)
-        {
-            return ImportProfiles(new[] { filename });
-        }
-
         public string ImportProfiles(IEnumerable<string> filenames, ProfileImportMode mode)
         {
             return mode == ProfileImportMode.Merge
@@ -254,22 +249,11 @@ namespace nvidiaProfileInspector.Common
                         {
                             if (profileCreated)
                             {
-                                nvw.Instance.DRS_DeleteProfile(hSession, hProfile);
+                                DeleteProfile(hSession, hProfile);
                             }
 
                             sbFailedProfilesMessage.AppendLine(string.Format("Failed to import profile '{0}'", profile.ProfileName));
-                            var appEx = nex as NvapiAddApplicationException;
-                            if (appEx != null)
-                            {
-                                var profilesWithThisApp = _ScannerService.FindProfilesUsingApplication(appEx.ApplicationName);
-                                sbFailedProfilesMessage.AppendLine(string.Format("- application '{0}' is already in use by profile '{1}'", appEx.ApplicationName, profilesWithThisApp));
-                                appInUseHint = true;
-                            }
-                            else
-                            {
-                                sbFailedProfilesMessage.AppendLine(string.Format("- {0}", nex.Message));
-                            }
-                            sbFailedProfilesMessage.AppendLine("");
+                            appInUseHint |= AppendFailureReason(sbFailedProfilesMessage, nex);
                         }
                         nvw.Instance.DRS_SaveSettings(hSession);
                     }
@@ -311,21 +295,10 @@ namespace nvidiaProfileInspector.Common
                     catch (NvapiException nex)
                     {
                         if (profileCreated)
-                            nvw.Instance.DRS_DeleteProfile(hSession, hProfile);
+                            DeleteProfile(hSession, hProfile);
 
                         sbFailedMessage.AppendLine(string.Format("Failed to merge import into profile '{0}'", profile.ProfileName));
-                        var appEx = nex as NvapiAddApplicationException;
-                        if (appEx != null)
-                        {
-                            var profilesWithThisApp = _ScannerService.FindProfilesUsingApplication(appEx.ApplicationName);
-                            sbFailedMessage.AppendLine(string.Format("- application '{0}' is already in use by profile '{1}'", appEx.ApplicationName, profilesWithThisApp));
-                            appInUseHint = true;
-                        }
-                        else
-                        {
-                            sbFailedMessage.AppendLine(string.Format("- {0}", nex.Message));
-                        }
-                        sbFailedMessage.AppendLine("");
+                        appInUseHint |= AppendFailureReason(sbFailedMessage, nex);
                     }
 
                     nvw.Instance.DRS_SaveSettings(hSession);
@@ -338,6 +311,24 @@ namespace nvidiaProfileInspector.Common
             }
 
             return sbFailedMessage.ToString();
+        }
+
+        /// <summary>Returns true when the reason is an application that belongs to another profile.</summary>
+        private bool AppendFailureReason(StringBuilder message, NvapiException exception)
+        {
+            var appException = exception as NvapiAddApplicationException;
+            if (appException != null)
+            {
+                var owner = _ScannerService.FindProfilesUsingApplication(appException.ApplicationName);
+                message.AppendLine($"- application '{appException.ApplicationName}' is already in use by profile '{owner}'");
+            }
+            else
+            {
+                message.AppendLine($"- {exception.Message}");
+            }
+
+            message.AppendLine();
+            return appException != null;
         }
 
         private Profiles LoadAndMergeProfiles(IEnumerable<string> filenames)
@@ -488,10 +479,7 @@ namespace nvidiaProfileInspector.Common
                 .FirstOrDefault(x => string.Equals(x.Executable, appName, StringComparison.InvariantCultureIgnoreCase))
                 ?.FindFile;
 
-            if (!string.IsNullOrEmpty(findFile))
-                AddApplication(hSession, hProfile, appName, findFile);
-            else
-                AddApplication(hSession, hProfile, appName);
+            AddApplication(hSession, hProfile, appName, string.IsNullOrEmpty(findFile) ? null : findFile);
         }
 
         private void MergeApplications(IntPtr hSession, IntPtr hProfile, Profile importProfile)
@@ -517,27 +505,10 @@ namespace nvidiaProfileInspector.Common
             }
         }
 
-        private uint GetImportValue(uint settingId, Profile importProfile)
-        {
-            var setting = importProfile.Settings
-                .FirstOrDefault(x => x.SettingId.Equals(settingId));
-
-            if (setting != null)
-                return uint.Parse(setting.SettingValue);
-
-            return 0;
-        }
-
         private ProfileSetting GetImportProfileSetting(uint settingId, Profile importProfile)
         {
             return importProfile.Settings
                 .FirstOrDefault(x => x.SettingId.Equals(settingId));
-        }
-
-        private bool ExistsImportValue(uint settingId, Profile importProfile)
-        {
-            return importProfile.Settings
-                .Any(x => x.SettingId.Equals(settingId));
         }
 
         private void UpdateSettings(IntPtr hSession, IntPtr hProfile, Profile importProfile, string profileName)
@@ -552,17 +523,16 @@ namespace nvidiaProfileInspector.Common
 
                 if (isCurrentProfile)
                 {
-                    bool exitsValueInImport = ExistsImportValue(setting.settingId, importProfile);
                     var importSetting = GetImportProfileSetting(setting.settingId, importProfile);
 
                     var decryptedSetting = setting;
                     _DecrypterService.DecryptSettingIfNeeded(profileName, ref decryptedSetting);
 
-                    if (isPredefined && exitsValueInImport && ImportExportUitl.AreDrsSettingEqualToProfileSetting(decryptedSetting, importSetting))
+                    if (isPredefined && importSetting != null && ImportExportUitl.AreDrsSettingEqualToProfileSetting(decryptedSetting, importSetting))
                     {
                         alreadySet.Add(setting.settingId);
                     }
-                    else if (exitsValueInImport)
+                    else if (importSetting != null)
                     {
                         var updatedSetting = ImportExportUitl.ConvertProfileSettingToDrsSetting(importSetting);
                         StoreSetting(hSession, hProfile, updatedSetting);
@@ -578,43 +548,25 @@ namespace nvidiaProfileInspector.Common
             foreach (var setting in importProfile.Settings)
             {
                 if (!alreadySet.Contains(setting.SettingId))
-                {
-                    var newSetting = ImportExportUitl.ConvertProfileSettingToDrsSetting(setting);
-                    try
-                    {
-                        StoreSetting(hSession, hProfile, newSetting);
-                    }
-                    catch (NvapiException ex)
-                    {
-                        if (ex.Status != NvAPI_Status.NVAPI_SETTING_NOT_FOUND)
-                            throw;
-                    }
-                }
+                    StoreImportedSetting(hSession, hProfile, setting);
             }
         }
 
         private void MergeSettings(IntPtr hSession, IntPtr hProfile, Profile importProfile)
         {
-            var existingSettings = GetProfileSettings(hSession, hProfile)
-                .Where(_ => _.settingLocation == NVDRS_SETTING_LOCATION.NVDRS_CURRENT_PROFILE_LOCATION)
-                .ToDictionary(_ => _.settingId, _ => _, EqualityComparer<uint>.Default);
-
             foreach (var setting in importProfile.Settings)
-            {
-                var newSetting = ImportExportUitl.ConvertProfileSettingToDrsSetting(setting);
-
-                try
-                {
-                    StoreSetting(hSession, hProfile, newSetting);
-                    existingSettings[setting.SettingId] = newSetting;
-                }
-                catch (NvapiException ex)
-                {
-                    if (ex.Status != NvAPI_Status.NVAPI_SETTING_NOT_FOUND)
-                        throw;
-                }
-            }
+                StoreImportedSetting(hSession, hProfile, setting);
         }
 
+        private void StoreImportedSetting(IntPtr hSession, IntPtr hProfile, ProfileSetting setting)
+        {
+            try
+            {
+                StoreSetting(hSession, hProfile, ImportExportUitl.ConvertProfileSettingToDrsSetting(setting));
+            }
+            catch (NvapiException ex) when (ex.Status == NvAPI_Status.NVAPI_SETTING_NOT_FOUND)
+            {
+            }
+        }
     }
 }

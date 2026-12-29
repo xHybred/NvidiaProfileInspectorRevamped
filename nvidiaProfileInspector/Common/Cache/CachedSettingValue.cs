@@ -1,45 +1,22 @@
-﻿using System.Text;
+using System;
+using System.Text;
 
 namespace nvidiaProfileInspector.Common
 {
     public class CachedSettingValue
     {
-
-        public CachedSettingValue() { }
-
-        public CachedSettingValue(uint Value, string ProfileNames)
-        {
-            this.Value = Value;
-            this.ProfileNames = new StringBuilder(ProfileNames);
-            this.ValueProfileCount = 1;
-        }
-
-        public CachedSettingValue(ulong QwordValue, string ProfileNames)
-        {
-            this.QwordValue = QwordValue;
-            this.ProfileNames = new StringBuilder(ProfileNames);
-            this.ValueProfileCount = 1;
-        }
-
-        public CachedSettingValue(string ValueStr, string ProfileNames)
-        {
-            this.ValueStr = ValueStr;
-            this.ProfileNames = new StringBuilder(ProfileNames);
-            this.ValueProfileCount = 1;
-        }
-
-        public CachedSettingValue(byte[] ValueBin, string ProfileNames)
-        {
-            this.ValueBin = ValueBin;
-            this.ProfileNames = new StringBuilder(ProfileNames);
-            this.ValueProfileCount = 1;
-        }
-
         public string ValueStr = "";
-        public uint Value = 0;
-        public ulong QwordValue = 0;
-        public byte[] ValueBin = new byte[0];
-        public StringBuilder ProfileNames;
-        public uint ValueProfileCount;
+        public uint Value;
+        public ulong QwordValue;
+        public byte[] ValueBin = Array.Empty<byte>();
+        public StringBuilder ProfileNames { get; } = new StringBuilder();
+        public uint ValueProfileCount { get; private set; }
+
+        public void AddProfile(string profileName)
+        {
+            if (ValueProfileCount++ > 0)
+                ProfileNames.Append(", ");
+            ProfileNames.Append(profileName);
+        }
     }
 }

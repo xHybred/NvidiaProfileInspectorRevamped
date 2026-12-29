@@ -67,7 +67,6 @@ namespace nvidiaProfileInspector.UI.ViewModels
             }
         }
 
-        /// <summary>Returns running 3D apps, most recently used first, with the profile each one uses.</summary>
         public async Task<List<RunningAppItem>> GetRunningAppsAsync()
         {
             List<ActiveAppInfo> apps;
@@ -136,7 +135,6 @@ namespace nvidiaProfileInspector.UI.ViewModels
             return withProfile.FirstOrDefault();
         }
 
-        // Replaces the "applied" message when a game that uses the saved profile is running.
         private async Task SuggestRestartAsync(int snackbarToken)
         {
             var profileName = _currentProfile;

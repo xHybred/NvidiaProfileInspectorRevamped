@@ -1,10 +1,10 @@
 namespace nvidiaProfileInspector.UI.ViewModels
 {
-    using System;
     using System.Collections.Generic;
     using System.Collections.ObjectModel;
     using System.Collections.Specialized;
     using System.ComponentModel;
+    using System.Linq;
 
     /// <summary>
     /// ObservableCollection that can swap its entire content with a single Reset notification,
@@ -12,7 +12,7 @@ namespace nvidiaProfileInspector.UI.ViewModels
     /// </summary>
     public class BulkObservableCollection<T> : ObservableCollection<T>
     {
-        private int _deferredUpdates;
+        private const int MaxSingleChanges = 200;
 
         public void ReplaceAll(IEnumerable<T> items)
         {
@@ -29,63 +29,33 @@ namespace nvidiaProfileInspector.UI.ViewModels
         }
 
         /// <summary>
-        /// Batches many mutations into a single Reset notification. Nestable;
-        /// the Reset fires when the outermost scope is disposed. New items added
-        /// during the scope are preserved - only the notifications collapse.
+        /// Raises events only for the items that differ, so a bound list keeps the rows of all others.
         /// </summary>
-        public IDisposable BeginUpdate()
+        public void UpdateTo(IReadOnlyList<T> items)
         {
-            _deferredUpdates++;
-            return new UpdateScope(this);
-        }
+            var kept = new HashSet<T>(items);
+            kept.IntersectWith(Items);
 
-        private void EndUpdate()
-        {
-            if (_deferredUpdates <= 0)
+            var changes = Count + items.Count - 2 * kept.Count;
+            if (changes == 0 && Items.SequenceEqual(items))
                 return;
 
-            _deferredUpdates--;
-            if (_deferredUpdates == 0)
+            if (kept.Count == 0 || changes > MaxSingleChanges || !Items.Where(kept.Contains).SequenceEqual(items.Where(kept.Contains)))
             {
-                OnPropertyChanged(new PropertyChangedEventArgs(nameof(Count)));
-                OnPropertyChanged(new PropertyChangedEventArgs("Item[]"));
-                OnCollectionChanged(new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
-            }
-        }
-
-        protected override void OnCollectionChanged(NotifyCollectionChangedEventArgs e)
-        {
-            if (_deferredUpdates > 0)
+                ReplaceAll(items);
                 return;
-
-            base.OnCollectionChanged(e);
-        }
-
-        protected override void OnPropertyChanged(PropertyChangedEventArgs e)
-        {
-            if (_deferredUpdates > 0)
-                return;
-
-            base.OnPropertyChanged(e);
-        }
-
-        private sealed class UpdateScope : IDisposable
-        {
-            private readonly BulkObservableCollection<T> _owner;
-            private bool _disposed;
-
-            public UpdateScope(BulkObservableCollection<T> owner)
-            {
-                _owner = owner;
             }
 
-            public void Dispose()
+            for (int i = Count - 1; i >= 0; i--)
             {
-                if (_disposed)
-                    return;
+                if (!kept.Contains(Items[i]))
+                    RemoveAt(i);
+            }
 
-                _disposed = true;
-                _owner.EndUpdate();
+            for (int i = 0; i < items.Count; i++)
+            {
+                if (!kept.Contains(items[i]))
+                    Insert(i, items[i]);
             }
         }
     }

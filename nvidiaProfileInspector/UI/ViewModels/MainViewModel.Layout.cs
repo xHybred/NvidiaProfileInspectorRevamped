@@ -11,7 +11,6 @@ namespace nvidiaProfileInspector.UI.ViewModels
     using System.Windows;
     using System.Windows.Input;
 
-    /// <summary>What the details panel shows for the selected setting.</summary>
     public sealed class SettingDetails
     {
         public string Name { get; set; }

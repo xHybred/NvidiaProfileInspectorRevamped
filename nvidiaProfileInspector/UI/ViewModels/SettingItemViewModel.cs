@@ -56,7 +56,7 @@ namespace nvidiaProfileInspector.UI.ViewModels
             var name = IsSettingHidden ? "[H] " + SettingText : SettingText;
 
             // Optionally prefix the setting id, unless the name already is the hex id itself.
-            if (ShowSettingIdInName && !(SettingText != null && SettingText.StartsWith("0x", System.StringComparison.OrdinalIgnoreCase)))
+            if (ShowSettingIdInName && !(SettingText != null && SettingText.StartsWith("0x", StringComparison.OrdinalIgnoreCase)))
                 name = SettingIdHex + " " + name;
 
             DisplayName = name;
@@ -76,24 +76,9 @@ namespace nvidiaProfileInspector.UI.ViewModels
             OnPropertyChanged(nameof(ValueNameItems));
         }
 
-        private bool IsValueHiddenForRow(SettingValueItem candidate)
+        private bool IsValueHiddenForRow(SettingValueItem candidate, DrsSettingsMetaService metaService)
         {
-            try
-            {
-                if (candidate == null)
-                    return false;
-
-                var bootstrapper = nvidiaProfileInspector.App.Bootstrapper;
-                var meta = bootstrapper?.Resolve<nvidiaProfileInspector.Common.DrsSettingsMetaService>();
-                if (meta == null)
-                    return false;
-
-                return meta.IsValueHidden(SettingId, candidate.NumericKey, candidate.RawKey, _item?.ValueRaw);
-            }
-            catch
-            {
-                return false;
-            }
+            return metaService != null && metaService.IsValueHidden(SettingId, candidate.NumericKey, candidate.RawKey, _item.ValueRaw);
         }
 
         public void UpdateValueSources(
@@ -107,6 +92,47 @@ namespace nvidiaProfileInspector.UI.ViewModels
             StringValues = stringValues;
             BinaryValues = binaryValues;
             InvalidateValueNameItems();
+        }
+
+        /// <summary>
+        /// Takes over everything a freshly loaded row shows. The list keeps this instance, so an unchanged
+        /// row raises nothing and its controls stay as they are.
+        /// </summary>
+        public void UpdateFrom(SettingItemViewModel source)
+        {
+            if (ReferenceEquals(source, this))
+                return;
+
+            var valueSourcesChanged = DwordValues != source.DwordValues
+                || QwordValues != source.QwordValues
+                || StringValues != source.StringValues
+                || BinaryValues != source.BinaryValues
+                || ValueRaw != source.ValueRaw;
+
+            if (!valueSourcesChanged
+                && _item.HasSameContent(source._item)
+                && DisplayName == source.DisplayName
+                && SelectedValue == source.SelectedValue
+                && IsModified == source.IsModified
+                && IsFavorite == source.IsFavorite)
+            {
+                _item = source._item;
+                return;
+            }
+
+            _item = source._item;
+            _originalValue = source._originalValue;
+            _isFavorite = source._isFavorite;
+            UpdateGroupNameForDisplay();
+            UpdateDisplayName();
+
+            // The combo box clears its text when the list behind it changes, so the value comes after it.
+            if (valueSourcesChanged)
+                UpdateValueSources(source.DwordValues, source.QwordValues, source.StringValues, source.BinaryValues);
+
+            SelectedValue = source.SelectedValue;
+            IsModified = source.IsModified;
+            OnPropertyChanged(string.Empty);
         }
 
         public List<SettingValueItem> ValueNameItems
@@ -136,7 +162,8 @@ namespace nvidiaProfileInspector.UI.ViewModels
                         items.AddRange(BinaryValues.Where(v => !string.IsNullOrEmpty(v.ValueName))
                         .Select(v => new SettingValueItem { ValueName = v.ValueName, Source = v.ValueSource, NumericKey = null, RawKey = v.Value == null ? null : BitConverter.ToString(v.Value).Replace("-", "").ToUpperInvariant() }));
                     }
-                    items.RemoveAll(v => IsValueHiddenForRow(v));
+                    var metaService = App.Bootstrapper?.Resolve<DrsSettingsMetaService>();
+                    items.RemoveAll(v => IsValueHiddenForRow(v, metaService));
                     _cachedValueNameItems = items
                         .OrderBy(v => v.Source == SettingMetaSource.CustomSettings ? 0 : 1)
                         .ThenBy(v => v.Source == SettingMetaSource.ReferenceSettings ? 0 : 1)
@@ -205,9 +232,6 @@ namespace nvidiaProfileInspector.UI.ViewModels
         public string OldValueText => IsInheritedGlobalValue ? $"{ValueText} (global)" : ValueText;
         public string GroupName => _item.GroupName;
 
-        // Sort key for group name - empty names sort last using Unicode max value
-        public string GroupNameSortKey => string.IsNullOrEmpty(GroupName) ? "Z" : GroupName;
-
         public string AlternateNames => _item.AlternateNames;
         public SettingState State => _item.State;
         public bool IsStringValue => _item.IsStringValue;
@@ -220,7 +244,6 @@ namespace nvidiaProfileInspector.UI.ViewModels
         public bool IsNvidiaSetting => State == SettingState.NvidiaSetting;
         public bool IsGlobalSetting => State == SettingState.GlobalSetting;
 
-        // Who set the value that is shown.
         public string SourceLabel =>
             IsModified || IsUserDefined ? "You" :
             IsGlobalSetting ? "Global" :
@@ -304,27 +327,7 @@ namespace nvidiaProfileInspector.UI.ViewModels
                 NotifyModified();
         }
 
-        public SettingItem OriginalItem
-        {
-            get => _item;
-            set
-            {
-                if (SetProperty(ref _item, value, nameof(OriginalItem)))
-                {
-                    _originalValue = value?.ValueText;
-
-                    // The display name / group are cached, so recompute them when the
-                    // underlying item is swapped in during an incremental list refresh
-                    // (e.g. after a source-filter change that changes the resolved name).
-                    UpdateGroupNameForDisplay();
-                    UpdateDisplayName();
-                    InvalidateValueNameItems();
-                    OnPropertyChanged(nameof(DisplayName));
-                    OnPropertyChanged(nameof(GroupNameForDisplay));
-                    NotifyModified();
-                }
-            }
-        }
+        public SettingItem OriginalItem => _item;
 
         private bool IsSelectedValueModified => !string.IsNullOrEmpty(_selectedValue) && _selectedValue != _originalValue;
 
@@ -337,33 +340,9 @@ namespace nvidiaProfileInspector.UI.ViewModels
                 NotifyModified();
         }
 
-        private List<SettingValue<uint>> _dwordValues;
-        private List<SettingValue<ulong>> _qwordValues;
-        private List<SettingValue<string>> _stringValues;
-        private List<SettingValue<byte[]>> _binaryValues;
-
-        public List<SettingValue<uint>> DwordValues
-        {
-            get => _dwordValues;
-            set { _dwordValues = value; InvalidateValueNameItems(); }
-        }
-
-        public List<SettingValue<ulong>> QwordValues
-        {
-            get => _qwordValues;
-            set { _qwordValues = value; InvalidateValueNameItems(); }
-        }
-
-        public List<SettingValue<string>> StringValues
-        {
-            get => _stringValues;
-            set { _stringValues = value; InvalidateValueNameItems(); }
-        }
-
-        public List<SettingValue<byte[]>> BinaryValues
-        {
-            get => _binaryValues;
-            set { _binaryValues = value; InvalidateValueNameItems(); }
-        }
+        public List<SettingValue<uint>> DwordValues { get; private set; }
+        public List<SettingValue<ulong>> QwordValues { get; private set; }
+        public List<SettingValue<string>> StringValues { get; private set; }
+        public List<SettingValue<byte[]>> BinaryValues { get; private set; }
     }
 }

@@ -6,11 +6,16 @@ namespace nvidiaProfileInspector.Common.Meta
 {
     public class ScannedSettingMetaService : ISettingMetaService
     {
-        private readonly List<CachedSettings> CachedSettings;
+        private readonly Dictionary<uint, CachedSettings> _settings;
 
-        public ScannedSettingMetaService(List<CachedSettings> cachedSettings)
+        public ScannedSettingMetaService(IEnumerable<CachedSettings> cachedSettings)
         {
-            CachedSettings = cachedSettings;
+            _settings = cachedSettings.ToDictionary(x => x.SettingId);
+        }
+
+        private CachedSettings FindSetting(uint settingId)
+        {
+            return _settings.TryGetValue(settingId, out var setting) ? setting : null;
         }
 
         public SettingMetaSource Source
@@ -20,7 +25,7 @@ namespace nvidiaProfileInspector.Common.Meta
 
         public NVDRS_SETTING_TYPE? GetSettingValueType(uint settingId)
         {
-            var cached = CachedSettings.FirstOrDefault(x => x.SettingId.Equals(settingId));
+            var cached = FindSetting(settingId);
             if (cached != null)
                 return cached.SettingType;
 
@@ -29,7 +34,7 @@ namespace nvidiaProfileInspector.Common.Meta
 
         public string GetSettingName(uint settingId)
         {
-            var cached = CachedSettings.FirstOrDefault(x => x.SettingId.Equals(settingId));
+            var cached = FindSetting(settingId);
             if (cached != null)
                 return string.Format("0x{0:X8} ({1} Profiles)", settingId, cached.ProfileCount);
 
@@ -63,12 +68,13 @@ namespace nvidiaProfileInspector.Common.Meta
 
         public List<SettingValue<string>> GetStringValues(uint settingId)
         {
-            var cached = CachedSettings.FirstOrDefault(x => x.SettingId.Equals(settingId));
+            var cached = FindSetting(settingId);
             if (cached != null)
                 return cached.SettingValues.Select(s => new SettingValue<string>(Source)
                 {
                     Value = s.ValueStr,
-                    ValueName = string.Format("'{0}' ({1})", s.ValueStr.Trim(), s.ProfileNames),
+                    ValueName = s.ValueStr.Trim(),
+                    AppList = s.ProfileNames.ToString(),
 
                 }).ToList();
 
@@ -77,12 +83,13 @@ namespace nvidiaProfileInspector.Common.Meta
 
         public List<SettingValue<uint>> GetDwordValues(uint settingId)
         {
-            var cached = CachedSettings.FirstOrDefault(x => x.SettingId.Equals(settingId));
+            var cached = FindSetting(settingId);
             if (cached != null)
                 return cached.SettingValues.Select(s => new SettingValue<uint>(Source)
                 {
                     Value = s.Value,
-                    ValueName = string.Format("0x{0:X8} ({1})", s.Value, s.ProfileNames),
+                    ValueName = DrsUtil.GetDwordString(s.Value),
+                    AppList = s.ProfileNames.ToString(),
 
                 }).ToList();
 
@@ -91,21 +98,22 @@ namespace nvidiaProfileInspector.Common.Meta
 
         public List<SettingValue<ulong>> GetQwordValues(uint settingId)
         {
-            var cached = CachedSettings.FirstOrDefault(x => x.SettingId.Equals(settingId));
+            var cached = FindSetting(settingId);
             if (cached != null)
                 return cached.SettingValues.Select(s => new SettingValue<ulong>(Source)
                 {
                     Value = s.QwordValue,
-                    ValueName = string.Format("{0} ({1})", DrsUtil.GetQwordString(s.QwordValue), s.ProfileNames),
+                    ValueName = DrsUtil.GetQwordString(s.QwordValue),
+                    AppList = s.ProfileNames.ToString(),
 
                 }).ToList();
 
             return null;
         }
 
-        public List<uint> GetSettingIds()
+        public IReadOnlyCollection<uint> GetSettingIds()
         {
-            return CachedSettings.Select(c => c.SettingId).ToList();
+            return _settings.Keys;
         }
 
         public byte[] GetBinaryDefaultValue(uint settingId)
@@ -115,12 +123,13 @@ namespace nvidiaProfileInspector.Common.Meta
 
         public List<SettingValue<byte[]>> GetBinaryValues(uint settingId)
         {
-            var cached = CachedSettings.FirstOrDefault(x => x.SettingId.Equals(settingId));
+            var cached = FindSetting(settingId);
             if (cached != null)
                 return cached.SettingValues.Select(s => new SettingValue<byte[]>(Source)
                 {
                     Value = s.ValueBin,
-                    ValueName = string.Format("{0} ({1})", DrsUtil.GetBinaryString(s.ValueBin), s.ProfileNames),
+                    ValueName = DrsUtil.GetBinaryString(s.ValueBin),
+                    AppList = s.ProfileNames.ToString(),
 
                 }).ToList();
 

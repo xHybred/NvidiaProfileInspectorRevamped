@@ -9,29 +9,49 @@ namespace nvidiaProfileInspector.Common
 {
     public class DrsSettingsMetaService
     {
+        private readonly DriverSettingMetaService _driverMeta = new DriverSettingMetaService();
+        private readonly ConstantSettingMetaService _constantMeta = new ConstantSettingMetaService();
+        private readonly HiddenSettingValues _hiddenValues;
+        private readonly Dictionary<string, string> _customGroupNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
-        private ISettingMetaService ConstantMeta;
-        public ISettingMetaService CustomMeta;
-        public ISettingMetaService DriverMeta;
-        private ISettingMetaService ScannedMeta;
-        public ISettingMetaService ReferenceMeta;
+        // The same services in the order they are asked for names, types and dropdown values.
+        private ISettingMetaService[] _servicesByName;
+        private ISettingMetaService[] _servicesByType;
+        private ISettingMetaService[] _servicesByValue;
 
-        private readonly CustomSettingNames _customSettings;
-        private readonly CustomSettingNames _referenceSettings;
+        private readonly Dictionary<uint, SettingMeta> _settingMetaCache = new Dictionary<uint, SettingMeta>();
 
-        // True when a Reference.xml was loaded; lets the UI disable the reference sources.
-        public bool HasReferenceSource => _referenceSettings != null;
+        public DrsSettingsMetaService(CustomSettingNames customSettings, CustomSettingNames referenceSettings = null)
+        {
+            CustomMeta = new CustomSettingMetaService(customSettings);
+            if (referenceSettings != null)
+                ReferenceMeta = new CustomSettingMetaService(referenceSettings, SettingMetaSource.ReferenceSettings);
 
-        private List<MetaServiceItem> MetaServices = new List<MetaServiceItem>();
+            _hiddenValues = new HiddenSettingValues(CustomMeta.Settings);
 
-        private Dictionary<uint, SettingMeta> settingMetaCache = new Dictionary<uint, SettingMeta>();
-        private Dictionary<uint, SettingMeta> postProcessedSettingMetaCache = new Dictionary<uint, SettingMeta>();
+            foreach (var setting in CustomMeta.Settings.Values)
+            {
+                var title = SettingGroupName.GetTitle(setting.GroupName);
+                if (title.Length > 0 && !_customGroupNames.ContainsKey(title))
+                    _customGroupNames.Add(title, setting.GroupName);
+            }
 
-        // Source visibility filters driven by the UI. EnabledSettingSources decides which
-        // sources contribute setting rows; EnabledValueSources decides which sources
+            ResetMetaCache();
+        }
+
+        public CustomSettingMetaService CustomMeta { get; }
+
+        /// <summary>Null when there is no Reference.xml.</summary>
+        public CustomSettingMetaService ReferenceMeta { get; }
+
+        /// <summary>Supplies the values found by the last profile scan. Read by <see cref="ResetMetaCache"/>.</summary>
+        public Func<IEnumerable<CachedSettings>> ScannedSettingsSource { get; set; }
+
+        // Source visibility filters driven by the UI. _enabledSettingSources decides which
+        // sources contribute setting rows; _enabledValueSources decides which sources
         // contribute predefined values to each setting's dropdown. Defaults to everything
         // until the view model applies the persisted user selection via SetSourceFilters.
-        public HashSet<SettingMetaSource> EnabledSettingSources = new HashSet<SettingMetaSource>
+        private HashSet<SettingMetaSource> _enabledSettingSources = new HashSet<SettingMetaSource>
         {
             SettingMetaSource.CustomSettings,
             SettingMetaSource.DriverSettings,
@@ -39,7 +59,7 @@ namespace nvidiaProfileInspector.Common
             SettingMetaSource.ReferenceSettings,
         };
 
-        public HashSet<SettingMetaSource> EnabledValueSources = new HashSet<SettingMetaSource>
+        private HashSet<SettingMetaSource> _enabledValueSources = new HashSet<SettingMetaSource>
         {
             SettingMetaSource.CustomSettings,
             SettingMetaSource.DriverSettings,
@@ -50,24 +70,20 @@ namespace nvidiaProfileInspector.Common
 
         // Whether same-value entries from different sources are merged into a single dropdown
         // entry (highest-priority name wins). When off, every source keeps its own entry.
-        public bool MergeDistinctValues = true;
+        private bool _mergeDistinctValues = true;
 
         // Whether the predefined scan (app list) values take part in the merge. When on, they
         // merge away into the matching common value; when off, they stay as their own distinct
-        // app-list rows. Only relevant while MergeDistinctValues is on.
-        public bool AddPredefinedAppListToCommon = true;
+        // app-list rows. Only relevant while _mergeDistinctValues is on.
+        private bool _addPredefinedAppListToCommon = true;
 
-        // When folding scan rows into a common value, whether the "(GameA, GameB)" app list
-        // is appended to the friendly name. Off by default: the scan row just disappears.
-        public bool AppendAppListToCommonNames = false;
+        private bool _appendAppListToCommonNames = false;
 
-        // Whether common (CSN) value names get the raw value prefixed (like the other sources
-        // already show it). Off by default.
-        public bool AddRawValueToCommon = false;
+        private bool _addRawValueToCommon = false;
 
         // Whether a setting's name and description may still be pulled from sources that are
         // not currently enabled as setting sources.
-        public bool AllowMetaFromInactiveSources = true;
+        private bool _allowMetaFromInactiveSources = true;
 
         public void SetSourceFilters(
             IEnumerable<SettingMetaSource> settingSources,
@@ -78,671 +94,321 @@ namespace nvidiaProfileInspector.Common
             bool addRawValueToCommon,
             bool allowMetaFromInactiveSources)
         {
-            EnabledSettingSources = new HashSet<SettingMetaSource>(settingSources);
-            EnabledValueSources = new HashSet<SettingMetaSource>(valueSources);
-            MergeDistinctValues = mergeDistinctValues;
-            AddPredefinedAppListToCommon = addPredefinedAppListToCommon;
-            AppendAppListToCommonNames = appendAppListToCommonNames;
-            AddRawValueToCommon = addRawValueToCommon;
-            AllowMetaFromInactiveSources = allowMetaFromInactiveSources;
+            _enabledSettingSources = new HashSet<SettingMetaSource>(settingSources);
+            _enabledValueSources = new HashSet<SettingMetaSource>(valueSources);
+            _mergeDistinctValues = mergeDistinctValues;
+            _addPredefinedAppListToCommon = addPredefinedAppListToCommon;
+            _appendAppListToCommonNames = appendAppListToCommonNames;
+            _addRawValueToCommon = addRawValueToCommon;
+            _allowMetaFromInactiveSources = allowMetaFromInactiveSources;
 
             // Value lists are cached per setting, so they must be rebuilt under the new filter.
-            settingMetaCache = new Dictionary<uint, SettingMeta>();
-            postProcessedSettingMetaCache = new Dictionary<uint, SettingMeta>();
+            _settingMetaCache.Clear();
         }
 
-        public DrsSettingsMetaService(CustomSettingNames customSettings, CustomSettingNames referenceSettings = null)
+        public void ResetMetaCache()
         {
-            _customSettings = customSettings;
-            _referenceSettings = referenceSettings;
+            _settingMetaCache.Clear();
 
-            ResetMetaCache(true);
+            var scannedMeta = new ScannedSettingMetaService(ScannedSettingsSource?.Invoke() ?? Enumerable.Empty<CachedSettings>());
+
+            _servicesByName = GetServices(CustomMeta, _driverMeta, _constantMeta, ReferenceMeta, scannedMeta);
+
+            // Driver first, then scanned observations, then the XML fallback types: the type can change
+            // between driver generations, so files must never override what the current driver reports.
+            _servicesByType = GetServices(_driverMeta, scannedMeta, CustomMeta, ReferenceMeta, _constantMeta);
+
+            _servicesByValue = GetServices(CustomMeta, ReferenceMeta, _constantMeta, scannedMeta, _driverMeta);
         }
 
-        public void ResetMetaCache(bool initOnly = false)
+        private static ISettingMetaService[] GetServices(params ISettingMetaService[] services)
         {
-            settingMetaCache = new Dictionary<uint, SettingMeta>();
-            postProcessedSettingMetaCache = new Dictionary<uint, SettingMeta>();
-            MetaServices = new List<MetaServiceItem>();
-
-            CustomMeta = new CustomSettingMetaService(_customSettings);
-            MetaServices.Add(new MetaServiceItem() { ValueNamePrio = 1, TypePrio = 3, Service = CustomMeta });
-
-            if (!initOnly)
-            {
-                DriverMeta = new DriverSettingMetaService();
-                MetaServices.Add(new MetaServiceItem() { ValueNamePrio = 5, TypePrio = 1, Service = DriverMeta });
-
-                ConstantMeta = new ConstantSettingMetaService();
-                MetaServices.Add(new MetaServiceItem() { ValueNamePrio = 2, TypePrio = 5, Service = ConstantMeta });
-
-
-                var scannerService = App.Bootstrapper.Resolve<DrsScannerService>();
-                if (scannerService != null)
-                {
-                    ScannedMeta = new ScannedSettingMetaService(scannerService.CachedSettings);
-                    MetaServices.Add(new MetaServiceItem() { ValueNamePrio = 3, TypePrio = 2, Service = ScannedMeta });
-                }
-
-                if (_referenceSettings != null)
-                {
-                    ReferenceMeta = new CustomSettingMetaService(_referenceSettings, SettingMetaSource.ReferenceSettings);
-                    MetaServices.Add(new MetaServiceItem() { ValueNamePrio = 4, TypePrio = 4, Service = ReferenceMeta });
-                }
-            }
-
-        }
-
-        private NVDRS_SETTING_TYPE? GetSettingValueType(uint settingId)
-        {
-            // Driver first, then scanned observations, then the XML fallback types; the type
-            // can change between driver generations (e.g. rBAR Size Limit BINARY -> QWORD),
-            // so static sources must never override what the current driver reports.
-            foreach (var service in MetaServices.OrderBy(x => x.TypePrio))
-            {
-                var settingValueType = service.Service.GetSettingValueType(settingId);
-                if (settingValueType != null)
-                    return settingValueType.Value;
-            }
-
-            return NVDRS_SETTING_TYPE.NVDRS_DWORD_TYPE;
-        }
-
-        private string GetSettingName(uint settingId)
-        {
-            string hexCandidate = null;
-
-            foreach (var service in MetaServices.OrderBy(x => x.Service.Source))
-            {
-                if (!AllowMetaFromInactiveSources && !EnabledSettingSources.Contains(service.Service.Source))
-                    continue;
-
-                var settingName = service.Service.GetSettingName(settingId);
-
-                if (!string.IsNullOrEmpty(settingName))
-                {
-                    if (settingName.StartsWith("0x"))
-                    {
-                        hexCandidate = settingName;
-                        continue;
-                    }
-                    return settingName;
-                }
-            }
-            return hexCandidate;
-        }
-
-        private string GetGroupName(uint settingId)
-        {
-            foreach (var service in MetaServices.OrderBy(x => x.Service.Source))
-            {
-                var groupName = service.Service.GetGroupName(settingId);
-                if (groupName != null)
-                    return groupName;
-            }
-            return null;
-        }
-
-        private string GetAlternateNames(uint settingId)
-        {
-            foreach (var service in MetaServices.OrderBy(x => x.Service.Source))
-            {
-                var altNames = service.Service.GetAlternateNames(settingId);
-                if (altNames != null)
-                    return altNames;
-            }
-            return null;
-        }
-
-        private uint GetDwordDefaultValue(uint settingId)
-        {
-            foreach (var service in MetaServices.OrderBy(x => x.Service.Source))
-            {
-                var settingDefault = service.Service.GetDwordDefaultValue(settingId);
-                if (settingDefault != null)
-                    return settingDefault.Value;
-            }
-
-            return 0;
-        }
-
-        private ulong GetQwordDefaultValue(uint settingId)
-        {
-            foreach (var service in MetaServices.OrderBy(x => x.Service.Source))
-            {
-                var settingDefault = service.Service.GetQwordDefaultValue(settingId);
-                if (settingDefault != null)
-                    return settingDefault.Value;
-            }
-
-            return 0;
-        }
-
-        private string GetStringDefaultValue(uint settingId)
-        {
-            foreach (var service in MetaServices.OrderBy(x => x.Service.Source))
-            {
-                var settingDefault = service.Service.GetStringDefaultValue(settingId);
-                if (settingDefault != null)
-                    return settingDefault;
-            }
-
-            return null;
-        }
-
-        private byte[] GetBinaryDefaultValue(uint settingId)
-        {
-            foreach (var service in MetaServices.OrderBy(x => x.Service.Source))
-            {
-                var settingDefault = service.Service.GetBinaryDefaultValue(settingId);
-                if (settingDefault != null)
-                    return settingDefault;
-            }
-
-            return null;
-        }
-
-        private uint GetValueNamePrio(SettingMetaSource source)
-        {
-            foreach (var item in MetaServices)
-            {
-                if (item.Service.Source == source)
-                    return item.ValueNamePrio;
-            }
-            return uint.MaxValue;
-        }
-
-        // The predefined scan names look like "0x12345678 (ProfileA, ProfileB)". This pulls
-        // out the trailing "(ProfileA, ProfileB)" app list so it can be appended elsewhere.
-        private static string ExtractAppList(string scannedValueName)
-        {
-            if (string.IsNullOrEmpty(scannedValueName))
-                return null;
-
-            int open = scannedValueName.IndexOf('(');
-            int close = scannedValueName.LastIndexOf(')');
-            if (open >= 0 && close > open)
-                return scannedValueName.Substring(open, close - open + 1);
-
-            return null;
-        }
-
-        // Applies the user's merge options and the final ordering to an already collected and
-        // name-filtered list of values. valueKey returns the numeric value (or a stable key
-        // for binary) used to detect "same value" across sources.
-        private List<SettingValue<T>> AggregateValues<T>(List<SettingValue<T>> collected, Func<SettingValue<T>, object> valueKey, Func<SettingValue<T>, string> rawValueFormatter)
-        {
-            IEnumerable<SettingValue<T>> values;
-
-            if (MergeDistinctValues && AddPredefinedAppListToCommon)
-            {
-                // Merge everything by value. A non-scanned name wins. The predefined scan app
-                // list is appended only to common (CSN) values; if it can't be appended it is
-                // kept as its own standalone entry instead of being merged away.
-                values = collected.GroupBy(valueKey).SelectMany(g =>
-                {
-                    var group = g.ToList();
-                    var nonScanned = group.Where(x => x.ValueSource != SettingMetaSource.ScannedSettings).ToList();
-                    var scanned = group.FirstOrDefault(x => x.ValueSource == SettingMetaSource.ScannedSettings);
-
-                    // value only seen in the scan -> keep the scan entry as-is
-                    if (nonScanned.Count == 0)
-                        return new[] { group.OrderBy(x => GetValueNamePrio(x.ValueSource)).First() };
-
-                    var winner = nonScanned.OrderBy(x => GetValueNamePrio(x.ValueSource)).First();
-                    var appList = scanned == null ? null : ExtractAppList(scanned.ValueName);
-
-                    // append the app list only to a common (CSN) winner (new value so cached
-                    // source entries are never mutated). Without the append option the
-                    // scan row just disappears under the friendly name.
-                    if (!string.IsNullOrEmpty(appList) && winner.ValueSource == SettingMetaSource.CustomSettings && AppendAppListToCommonNames)
-                    {
-                        return new[]
-                        {
-                            new SettingValue<T>(winner.ValueSource)
-                            {
-                                Value = winner.Value,
-                                ValuePos = winner.ValuePos,
-                                ValueName = (winner.ValueName ?? string.Empty) + " - " + appList,
-                            }
-                        };
-                    }
-
-                    // No append (or no CSN winner): keep just the winner so the dropdown
-                    // stays a clean one-row-per-value list. Scan-only values are handled
-                    // by the value-only-seen-in-scan branch above and are never lost.
-                    return new[] { winner };
-                });
-            }
-            else if (MergeDistinctValues)
-            {
-                // Merge the common sources by value, but keep the predefined scan (app list)
-                // entries as their own distinct rows.
-                var scanned = collected.Where(x => x.ValueSource == SettingMetaSource.ScannedSettings);
-                var mergedCommon = collected
-                    .Where(x => x.ValueSource != SettingMetaSource.ScannedSettings)
-                    .GroupBy(valueKey)
-                    .Select(g => g.OrderBy(x => GetValueNamePrio(x.ValueSource)).First());
-                values = mergedCommon.Concat(scanned);
-            }
-            else
-            {
-                // No merge: keep every source's entry, drop only exact (value + name) dupes.
-                values = collected
-                    .GroupBy(x => new { Key = valueKey(x), x.ValueName })
-                    .Select(g => g.OrderBy(x => x.ValueSource).First());
-            }
-
-            var ordered = values
-                .OrderBy(v => v.ValueSource)
-                .ThenBy(v => v.ValuePos)
-                .ThenBy(v => v.ValueName)
-                .ToList();
-
-            // Optionally prefix the raw value to common (CSN) value names, matching how the
-            // other sources already show it. New value objects so cached entries aren't mutated.
-            if (AddRawValueToCommon && rawValueFormatter != null)
-            {
-                for (var i = 0; i < ordered.Count; i++)
-                {
-                    var v = ordered[i];
-                    if (v.ValueSource != SettingMetaSource.CustomSettings)
-                        continue;
-
-                    var raw = rawValueFormatter(v);
-                    if (string.IsNullOrEmpty(raw))
-                        continue;
-                    if (v.ValueName != null && v.ValueName.StartsWith(raw, StringComparison.OrdinalIgnoreCase))
-                        continue;
-
-                    ordered[i] = new SettingValue<T>(v.ValueSource)
-                    {
-                        Value = v.Value,
-                        ValuePos = v.ValuePos,
-                        ValueName = raw + " " + (v.ValueName ?? string.Empty),
-                    };
-                }
-            }
-
-            return ordered;
-        }
-
-        private List<SettingValue<byte[]>> GetBinaryValues(uint settingId)
-        {
-            var collected = new List<SettingValue<byte[]>>();
-
-            foreach (var service in MetaServices.OrderByDescending(x => x.ValueNamePrio))
-            {
-                if (!EnabledValueSources.Contains(service.Service.Source))
-                    continue;
-                var values = service.Service.GetBinaryValues(settingId);
-                if (values != null)
-                    collected.AddRange(values);
-            }
-
-            return AggregateValues(
-                collected,
-                x => x.Value == null ? string.Empty : BitConverter.ToString(x.Value),
-                x => x.Value == null ? null : "0x" + BitConverter.ToString(x.Value).Replace("-", string.Empty));
-        }
-
-        private List<SettingValue<string>> GetStringValues(uint settingId)
-        {
-            var collected = new List<SettingValue<string>>();
-
-            foreach (var service in MetaServices.OrderByDescending(x => x.ValueNamePrio))
-            {
-                if (!EnabledValueSources.Contains(service.Service.Source))
-                    continue;
-                var values = service.Service.GetStringValues(settingId);
-                if (values != null)
-                    collected.AddRange(values);
-            }
-
-            return AggregateValues(collected, x => (object)x.Value, x => x.Value);
-        }
-
-        private List<SettingValue<uint>> GetDwordValues(uint settingId)
-        {
-            var collected = new List<SettingValue<uint>>();
-
-            foreach (var service in MetaServices.OrderByDescending(x => x.ValueNamePrio))
-            {
-                if (!EnabledValueSources.Contains(service.Service.Source))
-                    continue;
-                var values = service.Service.GetDwordValues(settingId);
-                if (values != null)
-                    collected.AddRange(values);
-            }
-
-            collected = collected.Where(x => 1 == 1
-                    && !x.ValueName.EndsWith("_NUM")
-                    && !x.ValueName.EndsWith("_MASK")
-                    && (!x.ValueName.EndsWith("_MIN") || x.ValueName.Equals("PREFERRED_PSTATE_PREFER_MIN"))
-                    && (!x.ValueName.EndsWith("_MAX") || x.ValueName.Equals("PREFERRED_PSTATE_PREFER_MAX")))
-                .ToList();
-
-            return AggregateValues(collected, x => (object)x.Value, x => DrsUtil.GetDwordString(x.Value));
-        }
-
-        private List<SettingValue<ulong>> GetQwordValues(uint settingId)
-        {
-            var collected = new List<SettingValue<ulong>>();
-
-            foreach (var service in MetaServices.OrderByDescending(x => x.ValueNamePrio))
-            {
-                if (!EnabledValueSources.Contains(service.Service.Source))
-                    continue;
-                var values = service.Service.GetQwordValues(settingId);
-                if (values != null)
-                    collected.AddRange(values);
-            }
-
-            collected = collected.Where(x => 1 == 1
-                    && !x.ValueName.EndsWith("_NUM")
-                    && !x.ValueName.EndsWith("_MASK")
-                    && !x.ValueName.EndsWith("_MIN")
-                    && !x.ValueName.EndsWith("_MAX"))
-                .ToList();
-
-            return AggregateValues(collected, x => (object)x.Value, x => DrsUtil.GetQwordString(x.Value));
+            return services.Where(x => x != null).ToArray();
         }
 
         public List<uint> GetSettingIds()
         {
-            var settingIds = new List<uint>();
+            return _servicesByName
+                .Where(x => _enabledSettingSources.Contains(x.Source))
+                .SelectMany(x => x.GetSettingIds())
+                .Distinct()
+                .ToList();
+        }
 
-            foreach (var service in MetaServices.OrderBy(x => x.Service.Source))
+        /// <summary>The returned instance is cached and shared: never change it.</summary>
+        public SettingMeta GetSettingMeta(uint settingId)
+        {
+            if (!_settingMetaCache.TryGetValue(settingId, out var settingMeta))
             {
-                if (EnabledSettingSources.Contains(service.Service.Source))
-                {
-                    settingIds.AddRange(service.Service.GetSettingIds());
-                }
+                settingMeta = CreateSettingMeta(settingId);
+                _settingMetaCache.Add(settingId, settingMeta);
             }
-            return settingIds.Distinct().ToList();
+            return settingMeta;
         }
 
         private SettingMeta CreateSettingMeta(uint settingId)
         {
-            var settingType = GetSettingValueType(settingId);
+            var settingType = GetValue(_servicesByType, x => x.GetSettingValueType(settingId)) ?? NVDRS_SETTING_TYPE.NVDRS_DWORD_TYPE;
             var settingName = GetSettingName(settingId);
-            var groupName = GetGroupName(settingId);
-
-            if (groupName == null)
-                groupName = GetFallbackGroupName(settingId, settingName);
 
             var result = new SettingMeta()
             {
                 SettingType = settingType,
-                SettingName = settingName,
-                GroupName = groupName,
-                AlternateNames = GetAlternateNames(settingId),
-
-                IsApiExposed = GetIsApiExposed(settingId),
-                IsSettingHidden = GetIsSettingHidden(settingId),
+                SettingName = string.IsNullOrEmpty(settingName) ? DrsUtil.GetDwordString(settingId) : settingName,
+                GroupName = GetGroupName(settingId, settingName),
+                AlternateNames = GetReference(x => x.GetAlternateNames(settingId)),
+                IsApiExposed = _driverMeta.IsExposed(settingId),
+                IsSettingHidden = CustomMeta.IsSettingHidden(settingId) || ReferenceMeta?.IsSettingHidden(settingId) == true,
                 Description = GetDescription(settingId),
-
-                DefaultDwordValue =
-                    settingType == NVDRS_SETTING_TYPE.NVDRS_DWORD_TYPE
-                    ? GetDwordDefaultValue(settingId) : 0,
-
-                DefaultQwordValue =
-                    settingType == NVDRS_SETTING_TYPE.NVDRS_QWORD_TYPE
-                    ? GetQwordDefaultValue(settingId) : 0,
-
-                DefaultStringValue =
-                    settingType == NVDRS_SETTING_TYPE.NVDRS_WSTRING_TYPE
-                    ? GetStringDefaultValue(settingId) : null,
-
-                DefaultBinaryValue =
-                    settingType == NVDRS_SETTING_TYPE.NVDRS_BINARY_TYPE
-                    ? GetBinaryDefaultValue(settingId) : null,
-
-                DwordValues =
-                    settingType == NVDRS_SETTING_TYPE.NVDRS_DWORD_TYPE
-                    ? GetDwordValues(settingId) : null,
-
-                QwordValues =
-                    settingType == NVDRS_SETTING_TYPE.NVDRS_QWORD_TYPE
-                    ? GetQwordValues(settingId) : null,
-
-                StringValues =
-                    settingType == NVDRS_SETTING_TYPE.NVDRS_WSTRING_TYPE
-                    ? GetStringValues(settingId) : null,
-
-                BinaryValues =
-                    settingType == NVDRS_SETTING_TYPE.NVDRS_BINARY_TYPE
-                    ? GetBinaryValues(settingId) : null,
             };
+
+            switch (settingType)
+            {
+                case NVDRS_SETTING_TYPE.NVDRS_DWORD_TYPE:
+                    result.DefaultDwordValue = GetValue(_servicesByName, x => x.GetDwordDefaultValue(settingId)) ?? 0;
+                    result.DwordValues = AggregateValues(
+                        CollectValues(x => x.GetDwordValues(settingId)).Where(x => !IsBoundary(x.ValueName)), x => x.Value, DrsUtil.GetDwordString);
+                    break;
+                case NVDRS_SETTING_TYPE.NVDRS_QWORD_TYPE:
+                    result.DefaultQwordValue = GetValue(_servicesByName, x => x.GetQwordDefaultValue(settingId)) ?? 0;
+                    result.QwordValues = AggregateValues(
+                        CollectValues(x => x.GetQwordValues(settingId)).Where(x => !IsBoundary(x.ValueName)), x => x.Value, DrsUtil.GetQwordString);
+                    break;
+                case NVDRS_SETTING_TYPE.NVDRS_WSTRING_TYPE:
+                    result.DefaultStringValue = GetReference(x => x.GetStringDefaultValue(settingId));
+                    result.StringValues = AggregateValues(CollectValues(x => x.GetStringValues(settingId)), x => x.Value, x => x);
+                    break;
+                case NVDRS_SETTING_TYPE.NVDRS_BINARY_TYPE:
+                    result.DefaultBinaryValue = GetReference(x => x.GetBinaryDefaultValue(settingId));
+                    result.BinaryValues = AggregateValues(
+                        CollectValues(x => x.GetBinaryValues(settingId)),
+                        x => x.Value == null ? string.Empty : BitConverter.ToString(x.Value),
+                        x => x == null ? null : "0x" + BitConverter.ToString(x).Replace("-", string.Empty));
+                    break;
+            }
 
             return result;
         }
 
-        private SettingMeta PostProcessMeta(uint settingId, SettingMeta settingMeta)
+        private static T? GetValue<T>(ISettingMetaService[] services, Func<ISettingMetaService, T?> getter) where T : struct
         {
-            if (postProcessedSettingMetaCache.TryGetValue(settingId, out var cachedMeta))
-                return cachedMeta;
-
-            var newMeta = new SettingMeta()
+            foreach (var service in services)
             {
-                DefaultDwordValue = settingMeta.DefaultDwordValue,
-                DefaultQwordValue = settingMeta.DefaultQwordValue,
-                DefaultStringValue = settingMeta.DefaultStringValue,
-                DefaultBinaryValue = settingMeta.DefaultBinaryValue,
-                SettingName = settingMeta.SettingName,
-                SettingType = settingMeta.SettingType,
-                GroupName = settingMeta.GroupName,
-                AlternateNames = settingMeta.AlternateNames,
-                IsApiExposed = settingMeta.IsApiExposed,
-                IsSettingHidden = settingMeta.IsSettingHidden,
-                Description = settingMeta.Description,
-            };
+                var value = getter(service);
+                if (value != null)
+                    return value;
+            }
+            return null;
+        }
 
-            if (string.IsNullOrEmpty(newMeta.SettingName))
+        private T GetReference<T>(Func<ISettingMetaService, T> getter) where T : class
+        {
+            foreach (var service in _servicesByName)
             {
-                newMeta.SettingName = string.Format("0x{0:X8}", settingId);
+                var value = getter(service);
+                if (value != null)
+                    return value;
+            }
+            return null;
+        }
+
+        private bool MayDescribe(SettingMetaSource source)
+        {
+            return _allowMetaFromInactiveSources || _enabledSettingSources.Contains(source);
+        }
+
+        private string GetSettingName(uint settingId)
+        {
+            string placeholder = null;
+
+            // The files hold the readable names; the driver and its constants only fill the gaps.
+            foreach (var service in _servicesByName.OrderBy(x => x == CustomMeta || x == ReferenceMeta ? 0 : 1))
+            {
+                if (!MayDescribe(service.Source))
+                    continue;
+
+                var settingName = service.GetSettingName(settingId);
+                if (string.IsNullOrEmpty(settingName))
+                    continue;
+
+                if (!settingName.StartsWith("0x", StringComparison.Ordinal) && !settingName.StartsWith("Unknown - 0x", StringComparison.Ordinal))
+                    return settingName;
+
+                placeholder = placeholder ?? settingName;
             }
 
-            // Always expose every available value source. The view mode only decides which
-            // settings get listed, never which predefined values are selectable for a setting.
-            newMeta.DwordValues = settingMeta.DwordValues?.ToList();
-            newMeta.QwordValues = settingMeta.QwordValues?.ToList();
-            newMeta.StringValues = settingMeta.StringValues?.ToList();
-            newMeta.BinaryValues = settingMeta.BinaryValues?.ToList();
-
-            postProcessedSettingMetaCache.Add(settingId, newMeta);
-            return newMeta;
-        }
-
-        public SettingMeta GetSettingMeta(uint settingId)
-        {
-            if (settingMetaCache.ContainsKey(settingId))
-            {
-                return PostProcessMeta(settingId, settingMetaCache[settingId]);
-            }
-            else
-            {
-                var settingMeta = CreateSettingMeta(settingId);
-                settingMetaCache.Add(settingId, settingMeta);
-                return PostProcessMeta(settingId, settingMeta);
-            }
-        }
-
-        private string GetFallbackGroupName(uint settingId, string settingName)
-        {
-            if ((settingId & 0x70000000) == 0x70000000)
-                return "09 - Stereo";
-
-            if ((settingId & 0x20000000) == 0x20000000)
-                return "10 - OpenGL";
-
-            if (settingName == null)
-                return "11 - Unknown Driver Settings";
-
-            var normalizedName = settingName.ToUpperInvariant();
-
-            if (normalizedName.Contains("STEREO"))
-                return "09 - Stereo";
-
-            if (normalizedName.Contains("OGL") || normalizedName.Contains("OPENGL"))
-                return "10 - OpenGL";
-
-            return "11 - Unknown Driver Settings";
-        }
-
-        private bool GetIsApiExposed(uint settingId)
-        {
-            var driverMeta = MetaServices.FirstOrDefault(m => m.Service.Source == SettingMetaSource.DriverSettings);
-            return (driverMeta != null && driverMeta.Service.GetSettingIds().Contains(settingId));
-        }
-
-        private bool GetIsSettingHidden(uint settingId)
-        {
-            var csnMeta = MetaServices.FirstOrDefault(m => m.Service.Source == SettingMetaSource.CustomSettings);
-            var refMeta = MetaServices.FirstOrDefault(m => m.Service.Source == SettingMetaSource.ReferenceSettings);
-
-            return (csnMeta != null && ((CustomSettingMetaService)csnMeta.Service).IsSettingHidden(settingId)) ||
-                refMeta != null && ((CustomSettingMetaService)refMeta.Service).IsSettingHidden(settingId);
+            return placeholder;
         }
 
         public string GetDescription(uint settingId)
         {
-            var csnDescription = "";
-            if (AllowMetaFromInactiveSources || EnabledSettingSources.Contains(SettingMetaSource.CustomSettings))
-            {
-                var csn = MetaServices.FirstOrDefault(m => m.Service.Source == SettingMetaSource.CustomSettings);
-                csnDescription = csn != null ? ((CustomSettingMetaService)csn.Service).GetDescription(settingId) ?? "" : "";
-            }
-
-            var refsDescription = "";
-            if (AllowMetaFromInactiveSources || EnabledSettingSources.Contains(SettingMetaSource.ReferenceSettings))
-            {
-                var refs = MetaServices.FirstOrDefault(m => m.Service.Source == SettingMetaSource.ReferenceSettings);
-                refsDescription = refs != null ? ((CustomSettingMetaService)refs.Service).GetDescription(settingId) ?? "" : "";
-            }
-
-            return !string.IsNullOrEmpty(csnDescription) ? csnDescription : refsDescription;
+            var description = MayDescribe(SettingMetaSource.CustomSettings) ? CustomMeta.GetDescription(settingId) : null;
+            if (string.IsNullOrEmpty(description) && MayDescribe(SettingMetaSource.ReferenceSettings))
+                description = ReferenceMeta?.GetDescription(settingId);
+            return description ?? "";
         }
 
-        private Dictionary<uint, List<HiddenValueKey>> _hiddenValueCache;
-
-        private sealed class HiddenValueKey
+        private string GetGroupName(uint settingId, string settingName)
         {
-            public ulong? Numeric;
-            public string Raw;
+            var groupName = GetReference(x => x.GetGroupName(settingId)) ?? GetFallbackGroupName(settingId, settingName);
+
+            // Other sources number their groups differently. Same title means same group.
+            return _customGroupNames.TryGetValue(SettingGroupName.GetTitle(groupName), out var customGroupName) ? customGroupName : groupName;
         }
 
-        private static string NormalizeHiddenRaw(string text)
+        private static string GetFallbackGroupName(uint settingId, string settingName)
         {
-            if (string.IsNullOrWhiteSpace(text))
-                return string.Empty;
+            const string stereo = "0.8.1 - Legacy | 3D Vision";
+            const string openGl = "0.9.8 - Advanced | OpenGL";
+            const string unknown = "1.0 - Unknown";
 
-            var normalized = text.Trim().ToUpperInvariant();
-            if (normalized.StartsWith("0X"))
-                normalized = "0X" + normalized.Substring(2).TrimStart('0');
-            if (normalized == "0X")
-                normalized = "0X0";
-            return normalized;
+            if ((settingId & 0x70000000) == 0x70000000)
+                return stereo;
+
+            if ((settingId & 0x20000000) == 0x20000000)
+                return openGl;
+
+            if (settingName == null)
+                return unknown;
+
+            var normalizedName = settingName.ToUpperInvariant();
+
+            if (normalizedName.Contains("STEREO"))
+                return stereo;
+
+            if (normalizedName.Contains("OGL") || normalizedName.Contains("OPENGL"))
+                return openGl;
+
+            return unknown;
         }
 
-        private static ulong? ParseHiddenNumeric(string text)
+        // Enum members that describe the value range instead of a value.
+        internal static bool IsBoundary(string name)
         {
-            if (string.IsNullOrWhiteSpace(text))
-                return null;
-
-            var hex = text.Trim();
-            if (hex.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
-                hex = hex.Substring(2);
-
-            ulong parsed;
-            if (ulong.TryParse(hex, System.Globalization.NumberStyles.HexNumber, null, out parsed))
-                return parsed;
-            return null;
-        }
-
-        private void BuildHiddenValueCache()
-        {
-            var cache = new Dictionary<uint, List<HiddenValueKey>>();
-            try
-            {
-                var settings = _customSettings?.Settings;
-                if (settings != null)
-                {
-                    foreach (var setting in settings)
-                    {
-                        if (setting?.SettingValues == null)
-                            continue;
-
-                        uint settingId;
-                        try { settingId = Convert.ToUInt32((setting.HexSettingId ?? "").Trim(), 16); }
-                        catch { continue; }
-
-                        foreach (var value in setting.SettingValues)
-                        {
-                            if (value == null || !value.ValueHidden)
-                                continue;
-
-                            List<HiddenValueKey> list;
-                            if (!cache.TryGetValue(settingId, out list))
-                            {
-                                list = new List<HiddenValueKey>();
-                                cache[settingId] = list;
-                            }
-
-                            list.Add(new HiddenValueKey
-                            {
-                                Numeric = ParseHiddenNumeric(value.HexValue),
-                                Raw = NormalizeHiddenRaw(value.HexValue)
-                            });
-                        }
-                    }
-                }
-            }
-            catch { }
-
-            _hiddenValueCache = cache;
-        }
-
-        /// <summary>True when a value is flagged hidden for a setting in CSN.
-        /// The row's active raw value is never reported hidden (keep-if-active).</summary>
-        public bool IsValueHidden(uint settingId, ulong? numericKey, string rawKey, string currentRaw)
-        {
-            try
-            {
-                if (_hiddenValueCache == null)
-                    BuildHiddenValueCache();
-
-                List<HiddenValueKey> list;
-                if (!_hiddenValueCache.TryGetValue(settingId, out list) || list.Count == 0)
-                    return false;
-
-                var currentNumeric = ParseHiddenNumeric(currentRaw);
-                var currentNorm = NormalizeHiddenRaw(currentRaw);
-                var candidateNorm = NormalizeHiddenRaw(rawKey);
-
-                foreach (var hidden in list)
-                {
-                    bool matches = (hidden.Numeric.HasValue && numericKey.HasValue && hidden.Numeric.Value == numericKey.Value)
-                        || (!string.IsNullOrEmpty(hidden.Raw) && !string.IsNullOrEmpty(candidateNorm)
-                            && string.Equals(hidden.Raw, candidateNorm, StringComparison.OrdinalIgnoreCase));
-
-                    if (!matches)
-                        continue;
-
-                    // Keep-if-active: a profile using this value still shows it.
-                    bool isCurrent = (hidden.Numeric.HasValue && currentNumeric.HasValue && hidden.Numeric.Value == currentNumeric.Value)
-                        || (!string.IsNullOrEmpty(hidden.Raw) && !string.IsNullOrEmpty(currentNorm)
-                            && string.Equals(hidden.Raw, currentNorm, StringComparison.OrdinalIgnoreCase));
-                    if (!isCurrent)
-                        return true;
-                }
-
+            if (name == null || name.Equals("PREFERRED_PSTATE_PREFER_MIN") || name.Equals("PREFERRED_PSTATE_PREFER_MAX"))
                 return false;
-            }
-            catch
+
+            return name.EndsWith("_NUM", StringComparison.Ordinal)
+                || name.EndsWith("_MASK", StringComparison.Ordinal)
+                || name.EndsWith("_MIN", StringComparison.Ordinal)
+                || name.EndsWith("_MAX", StringComparison.Ordinal);
+        }
+
+        private IEnumerable<SettingValue<T>> CollectValues<T>(Func<ISettingMetaService, List<SettingValue<T>>> getter)
+        {
+            return _servicesByValue
+                .Where(x => _enabledValueSources.Contains(x.Source))
+                .SelectMany(x => getter(x) ?? Enumerable.Empty<SettingValue<T>>());
+        }
+
+        // The values arrive in the order of _servicesByValue, so the first entry of a group is the one
+        // whose name wins. Source entries are shared, so a changed name always needs a new entry.
+        private List<SettingValue<T>> AggregateValues<T, TKey>(IEnumerable<SettingValue<T>> values, Func<SettingValue<T>, TKey> valueKey, Func<T, string> formatRaw)
+        {
+            var collected = values.ToList();
+            IEnumerable<SettingValue<T>> merged;
+
+            if (_mergeDistinctValues && _addPredefinedAppListToCommon)
             {
-                return false;
+                merged = collected.GroupBy(valueKey).Select(FoldAppList);
             }
+            else if (_mergeDistinctValues)
+            {
+                merged = collected.Where(x => !IsScanned(x)).GroupBy(valueKey).Select(x => x.First())
+                    .Concat(collected.Where(IsScanned).Select(AppendAppList));
+            }
+            else
+            {
+                merged = collected.GroupBy(x => new { Key = valueKey(x), x.ValueName })
+                    .Select(group => group.OrderBy(x => x.ValueSource).First())
+                    .Select(AppendAppList);
+            }
+
+            var result = merged
+                .OrderBy(x => x.ValueSource)
+                .ThenBy(x => x.ValuePos)
+                .ThenBy(x => x.ValueName)
+                .ToList();
+
+            MakeNamesUnique(result, formatRaw);
+
+            if (_addRawValueToCommon)
+            {
+                for (var i = 0; i < result.Count; i++)
+                    result[i] = AddRawValue(result[i], formatRaw(result[i].Value));
+            }
+
+            return result;
+        }
+
+        private static bool IsScanned<T>(SettingValue<T> value)
+        {
+            return value.ValueSource == SettingMetaSource.ScannedSettings;
+        }
+
+        private SettingValue<T> FoldAppList<T>(IEnumerable<SettingValue<T>> sameValues)
+        {
+            var scanned = sameValues.FirstOrDefault(IsScanned);
+            var winner = sameValues.FirstOrDefault(x => !IsScanned(x)) ?? scanned;
+            return _appendAppListToCommonNames ? AppendAppList(winner, scanned?.AppList) : winner;
+        }
+
+        private static SettingValue<T> AppendAppList<T>(SettingValue<T> value)
+        {
+            return AppendAppList(value, value.AppList);
+        }
+
+        private static SettingValue<T> AppendAppList<T>(SettingValue<T> value, string appList)
+        {
+            return string.IsNullOrEmpty(appList) ? value : Rename(value, value.ValueName + " (" + appList + ")");
+        }
+
+        // A selected name is translated back to its value, so two values must never share a name.
+        private static void MakeNamesUnique<T>(List<SettingValue<T>> values, Func<T, string> formatRaw)
+        {
+            var valuesByName = new Dictionary<string, T>(StringComparer.Ordinal);
+            for (var i = 0; i < values.Count; i++)
+            {
+                var name = values[i].ValueName;
+                if (name == null)
+                    continue;
+
+                if (!valuesByName.TryGetValue(name, out var other))
+                {
+                    valuesByName.Add(name, values[i].Value);
+                    continue;
+                }
+
+                var raw = formatRaw(values[i].Value);
+                if (raw != formatRaw(other))
+                    values[i] = Rename(values[i], name + " (" + raw + ")");
+            }
+        }
+
+        private static SettingValue<T> AddRawValue<T>(SettingValue<T> value, string raw)
+        {
+            if (string.IsNullOrEmpty(raw) || value.ValueName?.StartsWith(raw, StringComparison.OrdinalIgnoreCase) == true)
+                return value;
+
+            return Rename(value, raw + " " + value.ValueName);
+        }
+
+        private static SettingValue<T> Rename<T>(SettingValue<T> value, string valueName)
+        {
+            return new SettingValue<T>(value.ValueSource)
+            {
+                Value = value.Value,
+                ValuePos = value.ValuePos,
+                ValueName = valueName,
+            };
+        }
+
+        /// <summary>
+        /// True when CustomSettingNames.xml hides a value. The value the row currently uses is never reported hidden.
+        /// </summary>
+        public bool IsValueHidden(uint settingId, ulong? numericValue, string rawValue, string currentRawValue)
+        {
+            return _hiddenValues.IsHidden(settingId, numericValue, rawValue, currentRawValue);
         }
     }
 }

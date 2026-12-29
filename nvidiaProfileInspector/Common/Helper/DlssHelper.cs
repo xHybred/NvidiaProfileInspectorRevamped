@@ -1,63 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 
 namespace nvidiaProfileInspector.Common.Helper
 {
-    public class IniParser
-    {
-        public Dictionary<string, Dictionary<string, string>> Data { get; } = new();
-
-        public void Load(string filePath)
-        {
-            using var reader = new StreamReader(filePath);
-            string? line;
-            string? currentSection = null;
-
-            while ((line = reader.ReadLine()) != null)
-            {
-                line = line.Trim();
-
-                // Skip empty lines and comments
-                if (string.IsNullOrEmpty(line) || line.StartsWith(";") || line.StartsWith("#"))
-                    continue;
-
-                // Section
-                if (line.StartsWith("[") && line.EndsWith("]"))
-                {
-                    currentSection = line.Substring(1, line.Length - 2).Trim();
-                    if (!Data.ContainsKey(currentSection))
-                        Data[currentSection] = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-                }
-                // Key=Value
-                else if (currentSection != null && line.Contains('='))
-                {
-                    int idx = line.IndexOf('=');
-                    var key = line.Substring(0, idx).Trim();
-                    var value = line.Substring(idx + 1).Trim();
-                    Data[currentSection][key] = value;
-                }
-            }
-        }
-
-        public string? GetValue(string section, string key)
-        {
-            if (Data.TryGetValue(section, out var sectionDict) &&
-                sectionDict.TryGetValue(key, out var value))
-            {
-                return value;
-            }
-
-            return null;
-        }
-
-        public List<string> GetSections()
-        {
-            return Data.Keys.ToList();
-        }
-    }
-
     public static class DlssHelper
     {
         private static Dictionary<string, Version> _ngxVersions = FetchVersions();
@@ -105,22 +51,14 @@ namespace nvidiaProfileInspector.Common.Helper
 
         public static string ReplaceDlssVersions(string str)
         {
-            if (string.IsNullOrEmpty(str))
+            if (string.IsNullOrEmpty(str) || str.IndexOf("${", StringComparison.Ordinal) < 0)
                 return str;
 
-            if (str.Contains("${DlssVersion}"))
-                str = str.Replace("${DlssVersion}", DlssHelper.GetSnippetLatestVersion("dlss").ToString());
-
-            if (str.Contains("${DlssgVersion}"))
-                str = str.Replace("${DlssgVersion}", DlssHelper.GetSnippetLatestVersion("dlssg").ToString());
-
-            if (str.Contains("${DlssdVersion}"))
-                str = str.Replace("${DlssdVersion}", DlssHelper.GetSnippetLatestVersion("dlssd").ToString());
-
-            if (str.Contains("${DlssnrVersion}"))
-                str = str.Replace("${DlssnrVersion}", DlssHelper.GetSnippetLatestVersion("dlssnr").ToString());
-
-            return str;
+            return str
+                .Replace("${DlssVersion}", GetSnippetLatestVersion("dlss"))
+                .Replace("${DlssgVersion}", GetSnippetLatestVersion("dlssg"))
+                .Replace("${DlssdVersion}", GetSnippetLatestVersion("dlssd"))
+                .Replace("${DlssnrVersion}", GetSnippetLatestVersion("dlssnr"));
         }
     }
 }

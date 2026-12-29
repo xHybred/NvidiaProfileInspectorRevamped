@@ -8,9 +8,8 @@ using System.Linq;
 namespace nvidiaProfileInspector.Common
 {
     /// <summary>
-    /// Keeps copies of the whole driver profile database in the driver's own text format.
-    /// A .nip export drops the predefined flags and some application details, so it cannot
-    /// bring back a deleted NVIDIA profile.
+    /// Uses the driver's own text format: a .nip export drops the predefined flags and some
+    /// application details, so it cannot bring back a deleted NVIDIA profile.
     /// </summary>
     public class ProfileBackupService
     {

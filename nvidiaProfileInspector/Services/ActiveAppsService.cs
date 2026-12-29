@@ -29,9 +29,6 @@ namespace nvidiaProfileInspector.Services
             "d3d8.dll", "d3d9.dll", "d3d10.dll", "d3d10_1.dll", "d3d11.dll", "d3d12.dll", "opengl32.dll", "vulkan-1.dll"
         };
 
-        /// <summary>
-        /// Returns running apps that have a visible window and use a 3D API, most recently used first.
-        /// </summary>
         public static List<ActiveAppInfo> GetActiveApps()
         {
             var apps = new List<ActiveAppInfo>();

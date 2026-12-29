@@ -316,13 +316,9 @@ namespace nvidiaProfileInspector.UI.ViewModels
         private SettingItemViewModel CreateSettingRow(SettingItem item)
         {
             var meta = _metaService.GetSettingMeta(item.SettingId);
-            return new SettingItemViewModel(item)
-            {
-                DwordValues = meta?.DwordValues,
-                QwordValues = meta?.QwordValues,
-                StringValues = meta?.StringValues,
-                BinaryValues = meta?.BinaryValues
-            };
+            var row = new SettingItemViewModel(item);
+            row.UpdateValueSources(meta.DwordValues, meta.QwordValues, meta.StringValues, meta.BinaryValues);
+            return row;
         }
 
         private void SavePreset()
@@ -376,7 +372,7 @@ namespace nvidiaProfileInspector.UI.ViewModels
             return left.Values
                 .Where(x => (_isDevMode || !x.IsSettingHidden) && x.ValueText != right[x.SettingId].ValueText)
                 .OrderBy(x => string.IsNullOrEmpty(x.GroupName))
-                .ThenBy(x => x.GroupName)
+                .ThenBy(x => x.GroupName, SettingGroupName.Comparer)
                 .ThenBy(x => x.SettingText)
                 .Select(x => new ProfileDifference
                 {

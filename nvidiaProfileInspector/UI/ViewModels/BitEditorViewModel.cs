@@ -17,7 +17,7 @@ namespace nvidiaProfileInspector.UI.ViewModels
         private readonly string _settingName;
         private readonly DrsSettingsService _settingService;
         private readonly DrsScannerService _scannerService;
-        private readonly CustomSettingNames _referenceSettings;
+        private readonly DrsSettingsMetaService _metaService;
         private string _filterText = "";
         private string _statusMessage = "";
         private uint _currentValue;
@@ -36,7 +36,7 @@ namespace nvidiaProfileInspector.UI.ViewModels
             string settingName,
             DrsSettingsService settingService,
             DrsScannerService scannerService,
-            CustomSettingNames referenceSettings)
+            DrsSettingsMetaService metaService)
         {
             _settingId = settingId;
             _initialValue = initialValue;
@@ -44,7 +44,7 @@ namespace nvidiaProfileInspector.UI.ViewModels
             _currentValue = initialValue;
             _settingService = settingService;
             _scannerService = scannerService;
-            _referenceSettings = referenceSettings;
+            _metaService = metaService;
 
             Title = $"Bit Value Editor - {settingName}";
 
@@ -65,7 +65,7 @@ namespace nvidiaProfileInspector.UI.ViewModels
                 settingName,
                 TinyIoC.Resolve<DrsSettingsService>(),
                 TinyIoC.Resolve<DrsScannerService>(),
-                TinyIoC.Resolve<CustomSettingNames>());
+                TinyIoC.Resolve<DrsSettingsMetaService>());
         }
 
         public string Title { get; }
@@ -115,7 +115,6 @@ namespace nvidiaProfileInspector.UI.ViewModels
         }
 
         public Action<uint> OnValueChanged { get; set; }
-        public Action<string> OnShowMessage { get; set; }
 
         public int MatchesAboveVisibleRange
         {
@@ -336,10 +335,8 @@ namespace nvidiaProfileInspector.UI.ViewModels
 
         private string GetMaskDescription(int bit)
         {
-            if (_referenceSettings?.Settings == null)
-                return "";
-
-            var setting = _referenceSettings.Settings.FirstOrDefault(s => s.SettingId == _settingId);
+            CustomSetting setting = null;
+            _metaService?.ReferenceMeta?.Settings.TryGetValue(_settingId, out setting);
             if (setting?.SettingValues == null)
                 return "";
 
@@ -348,24 +345,13 @@ namespace nvidiaProfileInspector.UI.ViewModels
             {
                 if (sv.SettingValue == mask)
                 {
-                    var name = sv.UserfriendlyName;
-                    if (name.Contains("("))
-                        name = name.Substring(0, name.IndexOf("(") - 1);
-                    return name;
+                    var name = sv.UserfriendlyName ?? "";
+                    var details = name.IndexOf('(');
+                    return details > 0 ? name.Substring(0, details).TrimEnd() : name;
                 }
             }
 
             return "";
-        }
-
-        public void ToggleBit(int bitIndex)
-        {
-            if (bitIndex < 0 || bitIndex >= 32)
-                return;
-
-            var bit = _bits.FirstOrDefault(x => x.BitIndex == bitIndex);
-            if (bit != null)
-                bit.IsChecked = !bit.IsChecked;
         }
 
         private void SetBitState(int bitIndex, bool isEnabled)
@@ -394,7 +380,6 @@ namespace nvidiaProfileInspector.UI.ViewModels
             catch (Exception ex)
             {
                 StatusMessage = $"Error: {ex.Message}";
-                OnShowMessage?.Invoke(StatusMessage);
             }
         }
 

@@ -1,3 +1,4 @@
+using nvidiaProfileInspector.Common.Helper;
 using nvidiaProfileInspector.Native.NVAPI2;
 using System;
 using System.Collections.Generic;
@@ -40,18 +41,18 @@ namespace nvidiaProfileInspector.Common
             decrypter = decrpterService;
         }
 
-        protected void DrsSession(Action<IntPtr> action, bool forceNonGlobalSession = false, bool preventLoadSettings = false)
+        protected void DrsSession(Action<IntPtr> action)
         {
-            DrsSessionScope.DrsSession<bool>((hSession) =>
+            DrsSessionScope.DrsSession(hSession =>
             {
                 action(hSession);
                 return true;
-            }, forceNonGlobalSession: forceNonGlobalSession, preventLoadSettings: preventLoadSettings);
+            });
         }
 
-        protected T DrsSession<T>(Func<IntPtr, T> action, bool forceDedicatedScope = false)
+        protected T DrsSession<T>(Func<IntPtr, T> action)
         {
-            return DrsSessionScope.DrsSession<T>(action, forceDedicatedScope);
+            return DrsSessionScope.DrsSession(action);
         }
 
         protected IntPtr GetProfileHandle(IntPtr hSession, string profileName)
@@ -94,13 +95,26 @@ namespace nvidiaProfileInspector.Common
                 profileName = profileName,
             };
 
-            var nvRes = nvw.Instance.DRS_CreateProfile(hSession, ref newProfile, ref hProfile);
-            if (nvRes != NvAPI_Status.NVAPI_OK)
-                throw new NvapiException("DRS_CreateProfile", nvRes);
+            lock (DrsSessionScope.ProfileHandlesLock)
+            {
+                var nvRes = nvw.Instance.DRS_CreateProfile(hSession, ref newProfile, ref hProfile);
+                if (nvRes != NvAPI_Status.NVAPI_OK)
+                    throw new NvapiException("DRS_CreateProfile", nvRes);
+
+                DrsSessionScope.SetProfileHandles(hSession, null);
+            }
 
             return hProfile;
         }
 
+        protected NvAPI_Status DeleteProfile(IntPtr hSession, IntPtr hProfile)
+        {
+            lock (DrsSessionScope.ProfileHandlesLock)
+            {
+                DrsSessionScope.SetProfileHandles(hSession, null);
+                return nvw.Instance.DRS_DeleteProfile(hSession, hProfile);
+            }
+        }
 
         protected NVDRS_PROFILE GetProfileInfo(IntPtr hSession, IntPtr hProfile)
         {
@@ -121,84 +135,16 @@ namespace nvidiaProfileInspector.Common
                 throw new NvapiException("DRS_SetSetting", ssRes);
         }
 
-        protected void StoreDwordValue(IntPtr hSession, IntPtr hProfile, uint settingId, uint dwordValue)
+        protected void StoreValue(IntPtr hSession, IntPtr hProfile, uint settingId, NVDRS_SETTING_TYPE settingType, NVDRS_SETTING_UNION value)
         {
-            var newSetting = new NVDRS_SETTING()
+            StoreSetting(hSession, hProfile, new NVDRS_SETTING()
             {
                 version = nvw.NVDRS_SETTING_VER,
                 settingId = settingId,
-                settingType = NVDRS_SETTING_TYPE.NVDRS_DWORD_TYPE,
+                settingType = settingType,
                 settingLocation = NVDRS_SETTING_LOCATION.NVDRS_CURRENT_PROFILE_LOCATION,
-                currentValue = new NVDRS_SETTING_UNION()
-                {
-                    dwordValue = dwordValue,
-                },
-            };
-
-            var ssRes = nvw.Instance.DRS_SetSetting(hSession, hProfile, ref newSetting);
-            if (ssRes != NvAPI_Status.NVAPI_OK)
-                throw new NvapiException("DRS_SetSetting", ssRes);
-
-        }
-
-        protected void StoreQwordValue(IntPtr hSession, IntPtr hProfile, uint settingId, ulong qwordValue)
-        {
-            var newSetting = new NVDRS_SETTING()
-            {
-                version = nvw.NVDRS_SETTING_VER,
-                settingId = settingId,
-                settingType = NVDRS_SETTING_TYPE.NVDRS_QWORD_TYPE,
-                settingLocation = NVDRS_SETTING_LOCATION.NVDRS_CURRENT_PROFILE_LOCATION,
-                currentValue = new NVDRS_SETTING_UNION()
-                {
-                    qwordValue = qwordValue,
-                },
-            };
-
-            var ssRes = nvw.Instance.DRS_SetSetting(hSession, hProfile, ref newSetting);
-            if (ssRes != NvAPI_Status.NVAPI_OK)
-                throw new NvapiException("DRS_SetSetting", ssRes);
-
-        }
-
-        protected void StoreStringValue(IntPtr hSession, IntPtr hProfile, uint settingId, string stringValue)
-        {
-            var newSetting = new NVDRS_SETTING()
-            {
-                version = nvw.NVDRS_SETTING_VER,
-                settingId = settingId,
-                settingType = NVDRS_SETTING_TYPE.NVDRS_WSTRING_TYPE,
-                settingLocation = NVDRS_SETTING_LOCATION.NVDRS_CURRENT_PROFILE_LOCATION,
-                currentValue = new NVDRS_SETTING_UNION()
-                {
-                    stringValue = stringValue,
-                },
-            };
-
-            var ssRes = nvw.Instance.DRS_SetSetting(hSession, hProfile, ref newSetting);
-            if (ssRes != NvAPI_Status.NVAPI_OK)
-                throw new NvapiException("DRS_SetSetting", ssRes);
-
-        }
-
-        protected void StoreBinaryValue(IntPtr hSession, IntPtr hProfile, uint settingId, byte[] binValue)
-        {
-            var newSetting = new NVDRS_SETTING()
-            {
-                version = nvw.NVDRS_SETTING_VER,
-                settingId = settingId,
-                settingType = NVDRS_SETTING_TYPE.NVDRS_BINARY_TYPE,
-                settingLocation = NVDRS_SETTING_LOCATION.NVDRS_CURRENT_PROFILE_LOCATION,
-                currentValue = new NVDRS_SETTING_UNION()
-                {
-                    binaryValue = binValue,
-                },
-            };
-
-            var ssRes = nvw.Instance.DRS_SetSetting(hSession, hProfile, ref newSetting);
-            if (ssRes != NvAPI_Status.NVAPI_OK)
-                throw new NvapiException("DRS_SetSetting", ssRes);
-
+                currentValue = value,
+            });
         }
 
         protected NVDRS_SETTING? ReadSetting(IntPtr hSession, IntPtr hProfile, uint settingId)
@@ -215,44 +161,13 @@ namespace nvidiaProfileInspector.Common
             if (ssRes != NvAPI_Status.NVAPI_OK)
                 throw new NvapiException("DRS_GetSetting", ssRes);
 
-            if (decrypter != null)
-            {
-                var profile = GetProfileInfo(hSession, hProfile);
-                decrypter.DecryptSettingIfNeeded(profile.profileName, ref newSetting);
-            }
+            if (decrypter != null && decrypter.HasInternalSettings)
+                decrypter.DecryptSettingIfNeeded(GetProfileInfo(hSession, hProfile).profileName, ref newSetting);
 
             return newSetting;
         }
 
-        protected uint? ReadDwordValue(IntPtr hSession, IntPtr hProfile, uint settingId)
-        {
-            var newSetting = ReadSetting(hSession, hProfile, settingId);
-            if (newSetting == null)
-                return null;
-            return newSetting.Value.currentValue.dwordValue;
-        }
-
-        protected void AddApplication(IntPtr hSession, IntPtr hProfile, string applicationName)
-        {
-            var newApp = new NVDRS_APPLICATION_V4()
-            {
-                version = nvw.NVDRS_APPLICATION_VER_V4,
-                appName = applicationName,
-            };
-
-            var caRes = nvw.Instance.DRS_CreateApplication(hSession, hProfile, ref newApp);
-
-            if (caRes == NvAPI_Status.NVAPI_EXECUTABLE_ALREADY_IN_USE)
-            {
-                if (MitigateNvapiAlreadyInUseBug(hSession, hProfile, newApp)) return;
-            }
-
-            if (caRes != NvAPI_Status.NVAPI_OK)
-                throw new NvapiException("DRS_CreateApplication", caRes);
-
-        }
-
-        protected void AddApplication(IntPtr hSession, IntPtr hProfile, string applicationName, string fileInFolder)
+        protected void AddApplication(IntPtr hSession, IntPtr hProfile, string applicationName, string fileInFolder = null)
         {
             var newApp = new NVDRS_APPLICATION_V4()
             {
@@ -263,15 +178,12 @@ namespace nvidiaProfileInspector.Common
 
             var caRes = nvw.Instance.DRS_CreateApplication(hSession, hProfile, ref newApp);
 
-            if (caRes == NvAPI_Status.NVAPI_EXECUTABLE_ALREADY_IN_USE)
-            {
-                if (MitigateNvapiAlreadyInUseBug(hSession, hProfile, newApp)) return;
-            }
-
+            if (caRes == NvAPI_Status.NVAPI_EXECUTABLE_ALREADY_IN_USE
+                && MitigateNvapiAlreadyInUseBug(hSession, hProfile, newApp))
+                return;
 
             if (caRes != NvAPI_Status.NVAPI_OK)
                 throw new NvapiException("DRS_CreateApplication", caRes);
-
         }
 
         protected bool MitigateNvapiAlreadyInUseBug(IntPtr hSession, IntPtr hProfile, NVDRS_APPLICATION_V4 pApplication)
@@ -284,15 +196,14 @@ namespace nvidiaProfileInspector.Common
                 var fullMatchProfile = FindApplicationByName(hSession, pApplication.appName);
                 if (fullMatchProfile == hProfile) return false;
             }
-            catch (NvapiException e) {}
-
+            catch (NvapiException) { }
 
             IntPtr otherProfile = IntPtr.Zero;
             try
             {
                 otherProfile = FindApplicationByName(hSession, exeOnly);
             }
-            catch (NvapiException e)
+            catch (NvapiException)
             {
                 return false;
             }
@@ -337,72 +248,74 @@ namespace nvidiaProfileInspector.Common
                 throw new NvapiException("DRS_DeleteApplication", caRes);
         }
 
-        protected List<IntPtr> EnumProfileHandles(IntPtr hSession)
+        protected int GetProfileCount(IntPtr hSession)
         {
-            var profileHandles = new List<IntPtr>();
+            uint count = 0;
+            var nvRes = nvw.Instance.DRS_GetNumProfiles(hSession, ref count);
+            if (nvRes != NvAPI_Status.NVAPI_OK)
+                throw new NvapiException("DRS_GetNumProfiles", nvRes);
+            return (int)count;
+        }
+
+        protected IReadOnlyList<IntPtr> EnumProfileHandles(IntPtr hSession)
+        {
+            lock (DrsSessionScope.ProfileHandlesLock)
+                return EnumProfileHandlesCore(hSession);
+        }
+
+        private IReadOnlyList<IntPtr> EnumProfileHandlesCore(IntPtr hSession)
+        {
+            var profileHandles = DrsSessionScope.GetProfileHandles(hSession);
+            if (profileHandles != null && profileHandles.Count == GetProfileCount(hSession))
+                return profileHandles;
+
+            profileHandles = new List<IntPtr>();
             var hProfile = IntPtr.Zero;
-            uint index = 0;
-
             NvAPI_Status nvRes;
-
-            do
-            {
-                nvRes = nvw.Instance.DRS_EnumProfiles(hSession, index, ref hProfile);
-                if (nvRes == NvAPI_Status.NVAPI_OK)
-                {
-                    profileHandles.Add(hProfile);
-                }
-                index++;
-            }
-            while (nvRes == NvAPI_Status.NVAPI_OK);
+            while ((nvRes = nvw.Instance.DRS_EnumProfiles(hSession, (uint)profileHandles.Count, ref hProfile)) == NvAPI_Status.NVAPI_OK)
+                profileHandles.Add(hProfile);
 
             if (nvRes != NvAPI_Status.NVAPI_END_ENUMERATION)
                 throw new NvapiException("DRS_EnumProfiles", nvRes);
 
+            DrsSessionScope.SetProfileHandles(hSession, profileHandles);
             return profileHandles;
         }
 
-        protected List<NVDRS_SETTING> GetProfileSettings(IntPtr hSession, IntPtr hProfile, uint expectedCount = 512)
+        protected NVDRS_SETTING[] GetProfileSettings(IntPtr hSession, IntPtr hProfile)
         {
-            uint settingCount = expectedCount > 0 ? expectedCount : 1;
-            var settings = new NVDRS_SETTING[settingCount];
-            settings[0].version = NvapiDrsWrapper.NVDRS_SETTING_VER;
-
-            var esRes = NvapiDrsWrapper.Instance.DRS_EnumSettings(hSession, hProfile, 0, ref settingCount, ref settings);
-
-            if (esRes == NvAPI_Status.NVAPI_END_ENUMERATION)
-                return new List<NVDRS_SETTING>();
-
-            if (esRes != NvAPI_Status.NVAPI_OK)
-                throw new NvapiException("DRS_EnumSettings", esRes);
-
-            if (decrypter != null)
-            {
-                var profile = GetProfileInfo(hSession, hProfile);
-                for (int i = 0; i < settingCount; i++)
-                {
-                    decrypter.DecryptSettingIfNeeded(profile.profileName, ref settings[i]);
-                }
-            }
-
-            return settings.ToList();
+            return GetProfileSettings(hSession, hProfile, GetProfileInfo(hSession, hProfile));
         }
 
-        protected List<NVDRS_APPLICATION_V4> GetProfileApplications(IntPtr hSession, IntPtr hProfile)
+        protected NVDRS_SETTING[] GetProfileSettings(IntPtr hSession, IntPtr hProfile, NVDRS_PROFILE profile)
         {
-            uint appCount = 512;
-            var apps = new NVDRS_APPLICATION_V4[512];
-            apps[0].version = NvapiDrsWrapper.NVDRS_APPLICATION_VER_V4;
+            if (profile.numOfSettings == 0)
+                return new NVDRS_SETTING[0];
 
-            var esRes = NvapiDrsWrapper.Instance.DRS_EnumApplications(hSession, hProfile, 0, ref appCount, ref apps);
+            var esRes = nvw.Instance.DRS_EnumSettings(hSession, hProfile, profile.numOfSettings, out var settings);
+            if (esRes != NvAPI_Status.NVAPI_OK && esRes != NvAPI_Status.NVAPI_END_ENUMERATION)
+                throw new NvapiException("DRS_EnumSettings", esRes);
 
-            if (esRes == NvAPI_Status.NVAPI_END_ENUMERATION)
-                return new List<NVDRS_APPLICATION_V4>();
+            if (decrypter != null && decrypter.HasInternalSettings)
+            {
+                for (int i = 0; i < settings.Length; i++)
+                    decrypter.DecryptSettingIfNeeded(profile.profileName, ref settings[i]);
+            }
 
-            if (esRes != NvAPI_Status.NVAPI_OK)
+            return settings;
+        }
+
+        protected NVDRS_APPLICATION_V4[] GetProfileApplications(IntPtr hSession, IntPtr hProfile)
+        {
+            var count = GetProfileInfo(hSession, hProfile).numOfApps;
+            if (count == 0)
+                return new NVDRS_APPLICATION_V4[0];
+
+            var esRes = nvw.Instance.DRS_EnumApplications(hSession, hProfile, count, out var apps);
+            if (esRes != NvAPI_Status.NVAPI_OK && esRes != NvAPI_Status.NVAPI_END_ENUMERATION)
                 throw new NvapiException("DRS_EnumApplications", esRes);
 
-            return apps.ToList();
+            return apps;
         }
 
         protected IntPtr FindApplicationByName(IntPtr hSession, string appName)
@@ -432,9 +345,13 @@ namespace nvidiaProfileInspector.Common
 
         protected void LoadSettingsFileEx(IntPtr hSession, string filename)
         {
-            var nvRes = nvw.Instance.DRS_LoadSettingsFromFileEx(hSession, new StringBuilder(filename));
-            if (nvRes != NvAPI_Status.NVAPI_OK)
-                throw new NvapiException("DRS_LoadSettingsFromFileEx", nvRes);
+            lock (DrsSessionScope.ProfileHandlesLock)
+            {
+                DrsSessionScope.SetProfileHandles(hSession, null);
+                var nvRes = nvw.Instance.DRS_LoadSettingsFromFileEx(hSession, new StringBuilder(filename));
+                if (nvRes != NvAPI_Status.NVAPI_OK)
+                    throw new NvapiException("DRS_LoadSettingsFromFileEx", nvRes);
+            }
         }
 
         protected void SaveSettingsFileEx(IntPtr hSession, string filename)
@@ -444,7 +361,31 @@ namespace nvidiaProfileInspector.Common
                 throw new NvapiException("DRS_SaveSettingsToFileEx", nvRes);
         }
 
+        protected string ReadSettingsText(IntPtr hSession)
+        {
+            var filename = TempFile.GetTempFileName();
+            try
+            {
+                SaveSettingsFileEx(hSession, filename);
+                return File.ReadAllText(filename);
+            }
+            finally
+            {
+                File.Delete(filename);
+            }
+        }
+
+        /// <summary>Null when no profile starts on this line.</summary>
+        protected static string GetProfileNameFromSettingsText(string line)
+        {
+            return line.StartsWith("Profile \"", StringComparison.Ordinal) ? GetQuotedText(line) : null;
+        }
+
+        protected static string GetQuotedText(string line)
+        {
+            var start = line.IndexOf('"') + 1;
+            var end = line.IndexOf('"', start);
+            return end < 0 ? line.Substring(start).TrimEnd() : line.Substring(start, end - start);
+        }
     }
-
 }
-

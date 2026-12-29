@@ -1,8 +1,6 @@
-﻿using nvidiaProfileInspector.Common.Helper;
-using nvidiaProfileInspector.Native.NVAPI2;
+﻿using nvidiaProfileInspector.Native.NVAPI2;
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -97,49 +95,30 @@ namespace nvidiaProfileInspector.Common
             return _InternalSettings.Contains(FormatInternalSettingKey(profileName, settingId));
         }
 
-        private HashSet<string> _InternalSettings = new HashSet<string>();
+        private readonly HashSet<string> _InternalSettings = new HashSet<string>();
+
+        /// <summary>False on current drivers, which no longer store encrypted settings.</summary>
+        public bool HasInternalSettings => _InternalSettings.Count > 0;
 
         private void CreateInternalSettingMap()
         {
-            string tmpfile = TempFile.GetTempFileName();
+            const string internalFlag = "InternalSettingFlag=V0";
+            var content = DrsSession(ReadSettingsText);
 
-            try
+            if (content.IndexOf(internalFlag, StringComparison.Ordinal) < 0)
+                return;
+
+            var rxSetting = new Regex("ID_0x(?<sid>[0-9a-fA-F]+)\\s\\=.*?InternalSettingFlag\\=V0");
+            var profileName = "";
+            foreach (var line in content.Split('\n'))
             {
-                DrsSession((hSession) =>
-                {
-                    SaveSettingsFileEx(hSession, tmpfile);
-                });
+                profileName = GetProfileNameFromSettingsText(line) ?? profileName;
 
-                if (File.Exists(tmpfile))
-                {
-                    var lines = File.ReadAllLines(tmpfile);
+                if (line.IndexOf(internalFlag, StringComparison.Ordinal) < 0)
+                    continue;
 
-                    _InternalSettings = new HashSet<string>();
-
-                    var paProfile = "Profile\\s\\\"(?<profileName>.*?)\\\"";
-                    var rxProfile = new Regex(paProfile, RegexOptions.Compiled);
-
-                    var paSetting = "ID_0x(?<sid>[0-9a-fA-F]+)\\s\\=.*?InternalSettingFlag\\=V0";
-                    var rxSetting = new Regex(paSetting, RegexOptions.Compiled);
-
-                    var currentProfileName = "";
-                    for (int i = 0; i < lines.Length; i++)
-                    {
-                        foreach (Match ms in rxProfile.Matches(lines[i]))
-                        {
-                            currentProfileName = ms.Result("${profileName}");
-                        }
-                        foreach (Match ms in rxSetting.Matches(lines[i]))
-                        {
-                            _InternalSettings.Add(currentProfileName + ms.Result("${sid}"));
-                        }
-                    }
-                }
-            }
-            finally
-            {
-                if (File.Exists(tmpfile))
-                    File.Delete(tmpfile);
+                foreach (Match match in rxSetting.Matches(line))
+                    _InternalSettings.Add(profileName + match.Groups["sid"].Value);
             }
         }
     }

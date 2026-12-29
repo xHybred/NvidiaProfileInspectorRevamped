@@ -19,6 +19,9 @@ namespace nvidiaProfileInspector.Common.CustomSettings
 
         public string HexValue { get; set; }
 
+        /// <summary>The value of a text setting, used in place of HexValue.</summary>
+        public string StringValue { get; set; }
+
         /// <summary>Hides this value from dropdowns (opt-in per value).
         /// A value currently used by a profile is still shown (keep-if-active).</summary>
         public bool ValueHidden { get; set; }

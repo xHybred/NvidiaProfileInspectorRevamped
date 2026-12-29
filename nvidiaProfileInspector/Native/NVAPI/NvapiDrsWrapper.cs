@@ -232,6 +232,21 @@ namespace nvidiaProfileInspector.Native.NVAPI2
         [MarshalAs(UnmanagedType.ByValArray, SizeConst = 4100)]
         public byte[] rawData;
 
+        /// <summary>
+        /// Copies only the bytes the type uses. The result is for reading: the driver needs all 4100 bytes,
+        /// so build a new value through the setters below when storing.
+        /// </summary>
+        public static NVDRS_SETTING_UNION Read(IntPtr source, NVDRS_SETTING_TYPE type)
+        {
+            var length = type == NVDRS_SETTING_TYPE.NVDRS_DWORD_TYPE ? sizeof(uint)
+                : type == NVDRS_SETTING_TYPE.NVDRS_QWORD_TYPE ? sizeof(ulong)
+                : 4100;
+            // A DWORD can still be read as a QWORD when its metadata names the wrong type.
+            var result = new NVDRS_SETTING_UNION { rawData = new byte[Math.Max(length, sizeof(ulong))] };
+            Marshal.Copy(source, result.rawData, 0, length);
+            return result;
+        }
+
         public byte[] binaryValue
         {
             get
@@ -334,6 +349,30 @@ namespace nvidiaProfileInspector.Native.NVAPI2
         public uint isPredefinedValid;
         public NVDRS_SETTING_UNION predefinedValue;
         public NVDRS_SETTING_UNION currentValue;
+
+        private static int Offset(string field) => (int)Marshal.OffsetOf(typeof(NVDRS_SETTING), field);
+        private static readonly int _nameOffset = Offset(nameof(settingName));
+        private static readonly int _idOffset = Offset(nameof(settingId));
+        private static readonly int _predefinedOffset = Offset(nameof(predefinedValue));
+        private static readonly int _currentOffset = Offset(nameof(currentValue));
+
+        /// <summary>Reads a setting for display. See <see cref="NVDRS_SETTING_UNION.Read"/> about storing it.</summary>
+        internal static NVDRS_SETTING Read(IntPtr source)
+        {
+            var type = (NVDRS_SETTING_TYPE)Marshal.ReadInt32(source, _idOffset + 4);
+            return new NVDRS_SETTING
+            {
+                version = (uint)Marshal.ReadInt32(source),
+                settingName = Marshal.PtrToStringUni(source + _nameOffset),
+                settingId = (uint)Marshal.ReadInt32(source, _idOffset),
+                settingType = type,
+                settingLocation = (NVDRS_SETTING_LOCATION)Marshal.ReadInt32(source, _idOffset + 8),
+                isCurrentPredefined = (uint)Marshal.ReadInt32(source, _idOffset + 12),
+                isPredefinedValid = (uint)Marshal.ReadInt32(source, _idOffset + 16),
+                predefinedValue = NVDRS_SETTING_UNION.Read(source + _predefinedOffset, type),
+                currentValue = NVDRS_SETTING_UNION.Read(source + _currentOffset, type),
+            };
+        }
     }
 
     [StructLayout(LayoutKind.Sequential, Pack = 8, CharSet = CharSet.Unicode)]
@@ -614,22 +653,23 @@ namespace nvidiaProfileInspector.Native.NVAPI2
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         private delegate NvAPI_Status DRS_EnumApplicationsDelegate(IntPtr hSession, IntPtr hProfile, uint startIndex, ref uint appCount, IntPtr pApplication);
         private readonly DRS_EnumApplicationsDelegate DRS_EnumApplicationsInternal;
-        public NvAPI_Status DRS_EnumApplications<TDrsAppVersion>(IntPtr hSession, IntPtr hProfile, uint startIndex, ref uint appCount, ref TDrsAppVersion[] apps)
+        public NvAPI_Status DRS_EnumApplications(IntPtr hSession, IntPtr hProfile, uint maxCount, out NVDRS_APPLICATION_V4[] apps)
         {
-            NvAPI_Status res;
-
-            IntPtr pSettings;
-            NativeArrayHelper.SetArrayData(apps, out pSettings);
+            var count = Math.Max(maxCount, 1);
+            var pApplications = NativeArrayHelper.AllocZeroed(Marshal.SizeOf(typeof(NVDRS_APPLICATION_V4)) * (int)count);
             try
             {
-                res = DRS_EnumApplicationsInternal(hSession, hProfile, startIndex, ref appCount, pSettings);
-                apps = NativeArrayHelper.GetArrayData<TDrsAppVersion>(pSettings, (int)appCount);
+                Marshal.WriteInt32(pApplications, (int)NVDRS_APPLICATION_VER_V4);
+                var res = DRS_EnumApplicationsInternal(hSession, hProfile, 0, ref count, pApplications);
+                apps = res == NvAPI_Status.NVAPI_OK
+                    ? NativeArrayHelper.GetArrayData<NVDRS_APPLICATION_V4>(pApplications, (int)count)
+                    : new NVDRS_APPLICATION_V4[0];
+                return res;
             }
             finally
             {
-                Marshal.FreeHGlobal(pSettings);
+                Marshal.FreeHGlobal(pApplications);
             }
-            return res;
         }
 
 
@@ -660,22 +700,24 @@ namespace nvidiaProfileInspector.Native.NVAPI2
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         private delegate NvAPI_Status DRS_EnumSettingsDelegate(IntPtr hSession, IntPtr hProfile, uint startIndex, ref uint settingsCount, IntPtr pSetting);
         private readonly DRS_EnumSettingsDelegate DRS_EnumSettingsInternal;
-        public NvAPI_Status DRS_EnumSettings(IntPtr hSession, IntPtr hProfile, uint startIndex, ref uint settingsCount, ref NVDRS_SETTING[] settings)
+        public NvAPI_Status DRS_EnumSettings(IntPtr hSession, IntPtr hProfile, uint maxCount, out NVDRS_SETTING[] settings)
         {
-            NvAPI_Status res;
-
-            IntPtr pSettings;
-            NativeArrayHelper.SetArrayData(settings, out pSettings);
+            var count = Math.Max(maxCount, 1);
+            var sizeOfSetting = Marshal.SizeOf(typeof(NVDRS_SETTING));
+            var pSettings = NativeArrayHelper.AllocZeroed(sizeOfSetting * (int)count);
             try
             {
-                res = DRS_EnumSettingsInternal(hSession, hProfile, startIndex, ref settingsCount, pSettings);
-                settings = NativeArrayHelper.GetArrayData<NVDRS_SETTING>(pSettings, (int)settingsCount);
+                Marshal.WriteInt32(pSettings, (int)NVDRS_SETTING_VER);
+                var res = DRS_EnumSettingsInternal(hSession, hProfile, 0, ref count, pSettings);
+                settings = new NVDRS_SETTING[res == NvAPI_Status.NVAPI_OK ? count : 0];
+                for (int i = 0; i < settings.Length; i++)
+                    settings[i] = NVDRS_SETTING.Read(pSettings + sizeOfSetting * i);
+                return res;
             }
             finally
             {
                 Marshal.FreeHGlobal(pSettings);
             }
-            return res;
         }
 
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
@@ -683,43 +725,55 @@ namespace nvidiaProfileInspector.Native.NVAPI2
         public readonly DRS_EnumAvailableSettingIdsDelegate DRS_EnumAvailableSettingIdsInternal;
         public NvAPI_Status DRS_EnumAvailableSettingIds(out List<uint> settingIds, uint maxCount)
         {
-            NvAPI_Status res;
-            var settingIdArray = new uint[maxCount];
-            var pSettingIds = IntPtr.Zero;
-            NativeArrayHelper.SetArrayData(settingIdArray, out pSettingIds);
+            var pSettingIds = NativeArrayHelper.AllocZeroed(sizeof(uint) * (int)maxCount);
             try
             {
-                res = DRS_EnumAvailableSettingIdsInternal(pSettingIds, ref maxCount);
-
-                settingIdArray = NativeArrayHelper.GetArrayData<uint>(pSettingIds, (int)maxCount);
-                settingIds = settingIdArray.ToList();
+                var res = DRS_EnumAvailableSettingIdsInternal(pSettingIds, ref maxCount);
+                settingIds = NativeArrayHelper.GetArrayData<uint>(pSettingIds, (int)maxCount).ToList();
+                return res;
             }
             finally
             {
                 Marshal.FreeHGlobal(pSettingIds);
             }
-            return res;
         }
 
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         private delegate NvAPI_Status DRS_EnumAvailableSettingValuesDelegate(uint settingId, ref uint pMaxNumValues, IntPtr pSettingValues);
         private readonly DRS_EnumAvailableSettingValuesDelegate DRS_EnumAvailableSettingValuesInternal;
-        public NvAPI_Status DRS_EnumAvailableSettingValues(uint settingId, ref uint pMaxNumValues, ref NVDRS_SETTING_VALUES settingValues)
+        public NvAPI_Status DRS_EnumAvailableSettingValues(uint settingId, out NVDRS_SETTING_VALUES settingValues)
         {
-            var pSettingValues = Marshal.AllocHGlobal(Marshal.SizeOf(typeof(NVDRS_SETTING_VALUES)));
-            NvAPI_Status res;
+            // Some drivers report more values than NVAPI_SETTING_MAX_VALUES, so the buffer is larger than the struct.
+            const uint maxValues = 255;
+            var sizeOfValue = Marshal.SizeOf(typeof(NVDRS_SETTING_UNION));
+            var defaultOffset = (int)Marshal.OffsetOf(typeof(NVDRS_SETTING_VALUES), nameof(NVDRS_SETTING_VALUES.defaultValue));
+            var valuesOffset = (int)Marshal.OffsetOf(typeof(NVDRS_SETTING_VALUES), nameof(NVDRS_SETTING_VALUES.settingValues));
+
+            var pSettingValues = NativeArrayHelper.AllocZeroed(valuesOffset + sizeOfValue * (int)maxValues);
             try
             {
-                settingValues.settingValues = new NVDRS_SETTING_UNION[(int)NVAPI_SETTING_MAX_VALUES];
-                Marshal.StructureToPtr(settingValues, pSettingValues, true);
-                res = DRS_EnumAvailableSettingValuesInternal(settingId, ref pMaxNumValues, pSettingValues);
-                settingValues = (NVDRS_SETTING_VALUES)Marshal.PtrToStructure(pSettingValues, typeof(NVDRS_SETTING_VALUES));
+                Marshal.WriteInt32(pSettingValues, (int)NVDRS_SETTING_VALUES_VER);
+                var count = maxValues;
+                var res = DRS_EnumAvailableSettingValuesInternal(settingId, ref count, pSettingValues);
+
+                var type = (NVDRS_SETTING_TYPE)Marshal.ReadInt32(pSettingValues, 2 * sizeof(uint));
+                var valueCount = Math.Min((uint)Marshal.ReadInt32(pSettingValues, sizeof(uint)), maxValues);
+                settingValues = new NVDRS_SETTING_VALUES
+                {
+                    version = NVDRS_SETTING_VALUES_VER,
+                    numSettingValues = valueCount,
+                    settingType = type,
+                    defaultValue = NVDRS_SETTING_UNION.Read(pSettingValues + defaultOffset, type),
+                    settingValues = new NVDRS_SETTING_UNION[valueCount],
+                };
+                for (int i = 0; i < valueCount; i++)
+                    settingValues.settingValues[i] = NVDRS_SETTING_UNION.Read(pSettingValues + valuesOffset + sizeOfValue * i, type);
+                return res;
             }
             finally
             {
                 Marshal.FreeHGlobal(pSettingValues);
             }
-            return res;
         }
 
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]

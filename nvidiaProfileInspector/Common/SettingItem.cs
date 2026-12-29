@@ -35,6 +35,21 @@
 
         public bool IsSettingHidden { get; set; }
 
+        public bool HasSameContent(SettingItem other)
+        {
+            return SettingId == other.SettingId
+                && SettingText == other.SettingText
+                && ValueText == other.ValueText
+                && ValueRaw == other.ValueRaw
+                && GroupName == other.GroupName
+                && AlternateNames == other.AlternateNames
+                && State == other.State
+                && SettingType == other.SettingType
+                && IsStringValue == other.IsStringValue
+                && IsApiExposed == other.IsApiExposed
+                && IsSettingHidden == other.IsSettingHidden;
+        }
+
         public override string ToString()
         {
             return string.Format("{0}; 0x{1:X8}; {2}; {3}; {4};", State, SettingId, SettingText, ValueText, ValueRaw);

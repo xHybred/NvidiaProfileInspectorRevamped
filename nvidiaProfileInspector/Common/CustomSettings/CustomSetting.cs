@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Xml.Serialization;
 
 namespace nvidiaProfileInspector.Common.CustomSettings
@@ -7,7 +8,6 @@ namespace nvidiaProfileInspector.Common.CustomSettings
     [Serializable]
     public class CustomSetting
     {
-
         public string UserfriendlyName { get; set; }
         [XmlElement(ElementName = "HexSettingID")]
         public string HexSettingId { get; set; }
@@ -40,9 +40,13 @@ namespace nvidiaProfileInspector.Common.CustomSettings
 
         public List<CustomSettingValue> SettingValues { get; set; }
 
-        public uint SettingId
+        /// <summary>False when an edited file holds an id that is missing or isn't a hex number.</summary>
+        public bool TryGetSettingId(out uint settingId)
         {
-            get { return Convert.ToUInt32(HexSettingId.Trim(), 16); }
+            var hex = HexSettingId?.Trim() ?? "";
+            if (hex.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
+                hex = hex.Substring(2);
+            return uint.TryParse(hex, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out settingId);
         }
 
         public uint? DefaultValue

@@ -61,19 +61,6 @@ namespace nvidiaProfileInspector.Services
             }
         }
 
-        public void ToggleTheme()
-        {
-            try
-            {
-                var currentTheme = GetCurrentAppliedThemeName();
-                ApplyAndPersistTheme(GetNextThemeName(currentTheme), savePreference: true);
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine($"Error toggling theme: {ex.Message}");
-            }
-        }
-
         public void SetTheme(string themeName)
         {
             try
@@ -249,15 +236,6 @@ namespace nvidiaProfileInspector.Services
             return mergedDicts.FirstOrDefault(d => GetThemeName(d.Source) != null);
         }
 
-        private static string GetCurrentAppliedThemeName()
-        {
-            var app = Application.Current;
-            if (app == null)
-                return null;
-
-            return GetThemeName(GetThemeDictionary(app.Resources.MergedDictionaries)?.Source);
-        }
-
         private static string GetThemeName(Uri source)
         {
             if (source == null)
@@ -285,25 +263,6 @@ namespace nvidiaProfileInspector.Services
             return ValidThemes.FirstOrDefault(validTheme =>
                        string.Equals(validTheme, themeName, StringComparison.OrdinalIgnoreCase))
                    ?? OnyxTheme;
-        }
-
-        private static string GetNextThemeName(string currentTheme)
-        {
-            if (ValidThemes.Length == 0)
-                return OnyxTheme;
-
-            if (string.IsNullOrWhiteSpace(currentTheme))
-                return ValidThemes[0];
-
-            var currentThemeIndex = Array.FindIndex(
-                ValidThemes,
-                theme => string.Equals(theme, currentTheme, StringComparison.OrdinalIgnoreCase));
-
-            if (currentThemeIndex < 0)
-                return ValidThemes[0];
-
-            var nextThemeIndex = (currentThemeIndex + 1) % ValidThemes.Length;
-            return ValidThemes[nextThemeIndex];
         }
 
         private void ApplyAndPersistTheme(string themeName, bool savePreference)
