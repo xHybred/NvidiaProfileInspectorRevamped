@@ -58,17 +58,17 @@ The goals are straightforward:
 
 ## Screenshots
 
-**Onyx Theme | Modern Density | Top Toolbar**
+**Onyx Theme | Modern Density**
 
 ![Main window with the Onyx theme](docs/images/main-onyx.png)
 
-**Midnight Theme | Classic Density | Top Toolbar**
+**Midnight Theme | Compact Density**
 
 ![Main window with the Midnight theme](docs/images/main-midnight.png)
 
-**Vanta Theme | Compact Density | Side Rail**
+**Clean White Theme | Classic Density**
 
-![Main window with the Vanta theme and side rail](docs/images/main-rail.png)
+![Main window with the Clean White theme](docs/images/main-white.png)
 
 ---
 
