@@ -135,19 +135,20 @@
                             Stroke="{DynamicResource NvidiaGreenBrush}"
                             Opacity="0.28"
                             StrokeThickness="1" />
-                        <Path
-                            Data="{StaticResource IconInspectorApp}"
-                            Fill="{DynamicResource NvidiaGreenBrush}"
-                            Stretch="Uniform" Margin="23,26,28,25">
-                            <Path.Effect>
+                        <Image
+                            Margin="25"
+                            RenderOptions.BitmapScalingMode="HighQuality"
+                            Source="/n1.ico"
+                            Stretch="Uniform">
+                            <Image.Effect>
                                 <DropShadowEffect
                                     BlurRadius="14"
                                     Direction="0"
                                     Opacity="0.38"
                                     ShadowDepth="0"
-                                    Color="#76B900" />
-                            </Path.Effect>
-                        </Path>
+                                    Color="#FFD500" />
+                            </Image.Effect>
+                        </Image>
                         <Ellipse
                             x:Name="SpinnerArc"
                             Width="104"

@@ -1432,7 +1432,17 @@
                                 </Popup>
                             </Grid>
 
-                            <Button x:Name="ProfileMenuButton" Grid.Column="1" Click="ProfileMenuButton_Click" Style="{StaticResource TopBarButtonStyle}" ToolTip="Create, copy, compare or delete profiles">
+                            <Button x:Name="ProfileMenuButton" Grid.Column="1" Click="ProfileMenuButton_Click" ToolTip="Create, copy, compare or delete profiles">
+                                <Button.Style>
+                                    <Style BasedOn="{StaticResource TopBarButtonStyle}" TargetType="Button">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding ContextMenu.IsOpen, RelativeSource={RelativeSource Self}}" Value="True">
+                                                <Setter Property="Background" Value="{DynamicResource Layer3BackgroundBrush}" />
+                                                <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderHoverBrush}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
                                 <Button.ContextMenu>
                                     <ContextMenu x:Name="ProfileMenu" Opened="ProfileMenu_Opened">
                                 <MenuItem Header="New profile" Command="{Binding CreateProfileCommand}">
@@ -1906,12 +1916,12 @@
                                                 IsChecked="{Binding AppendAppListToCommonNames}"
                                                 IsEnabled="{Binding IsScanAvailable}"
                                                 Style="{StaticResource FilterFlyoutCheckBoxStyle}"
-                                                ToolTip="When folding scan values into common values, append the (GameA, GameB) app list to the friendly name. Off keeps dropdowns clean.">
+                                                ToolTip="Show which games use each value.">
                                                 <TextBlock
                                                     VerticalAlignment="Center"
                                                     FontSize="11"
                                                     Foreground="{DynamicResource TextSecondaryBrush}"
-                                                    Text="Append app list to common value names"
+                                                    Text="Add games to value names"
                                                     TextWrapping="Wrap" />
                                             </CheckBox>
                                             <CheckBox
@@ -1928,12 +1938,12 @@
                                             <CheckBox
                                                 IsChecked="{Binding AddRawValueToCommon}"
                                                 Style="{StaticResource FilterFlyoutCheckBoxStyle}"
-                                                ToolTip="Prefix the raw value to common (CSN) value names, the way the other sources already show it.">
+                                                ToolTip="Show the raw value in front of each value name.">
                                                 <TextBlock
                                                     VerticalAlignment="Center"
                                                     FontSize="11"
                                                     Foreground="{DynamicResource TextSecondaryBrush}"
-                                                    Text="Add raw value to common values"
+                                                    Text="Add raw value to value names"
                                                     TextWrapping="Wrap" />
                                             </CheckBox>
                                             </StackPanel>

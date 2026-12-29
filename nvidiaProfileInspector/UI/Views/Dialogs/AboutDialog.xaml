@@ -104,12 +104,12 @@
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
 
-                        <Path
-                            Width="52"
-                            Height="52"
-                            Margin="0,0,18,0"
-                            Data="{DynamicResource IconInspectorApp}"
-                            Fill="{DynamicResource NvidiaGreenBrush}"
+                        <Image
+                            Width="60"
+                            Height="60"
+                            Margin="0,0,14,0"
+                            RenderOptions.BitmapScalingMode="HighQuality"
+                            Source="/n1.ico"
                             Stretch="Uniform" />
 
                         <StackPanel Grid.Column="1" VerticalAlignment="Center">
