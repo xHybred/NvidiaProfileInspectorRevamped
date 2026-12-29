@@ -419,11 +419,15 @@ namespace nvidiaProfileInspector.Common
             return hProfile;
         }
 
+        public static event Action SettingsSaved;
+
         protected void SaveSettings(IntPtr hSession)
         {
             var nvRes = nvw.Instance.DRS_SaveSettings(hSession);
             if (nvRes != NvAPI_Status.NVAPI_OK)
                 throw new NvapiException("DRS_SaveSettings", nvRes);
+
+            SettingsSaved?.Invoke();
         }
 
         protected void LoadSettingsFileEx(IntPtr hSession, string filename)

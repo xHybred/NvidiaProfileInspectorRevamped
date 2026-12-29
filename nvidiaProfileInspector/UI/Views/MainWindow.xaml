@@ -2704,8 +2704,21 @@
             Grid.Column="0"
             Grid.ColumnSpan="2"
             IsActive="{Binding IsSnackbarActive}"
+            IsUndoAvailable="{Binding IsUndoAvailable}"
             Message="{Binding SnackbarMessage}"
-            Type="{Binding SnackbarType}" />
+            Type="{Binding SnackbarType}"
+            UndoCommand="{Binding UndoCommand}">
+            <controls:NotificationSnackbar.Style>
+                <Style BasedOn="{StaticResource {x:Type controls:NotificationSnackbar}}" TargetType="{x:Type controls:NotificationSnackbar}">
+                    <Style.Triggers>
+                        <!--  Keeps Undo reachable above the unsaved-changes bar  -->
+                        <DataTrigger Binding="{Binding HasPendingChanges}" Value="True">
+                            <Setter Property="Margin" Value="0,0,0,40" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </controls:NotificationSnackbar.Style>
+        </controls:NotificationSnackbar>
 
         <!--  Floating unsaved-changes bar  -->
         <Border

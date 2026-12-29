@@ -346,8 +346,8 @@ namespace nvidiaProfileInspector.UI.Views.Dialogs
         {
             if (GamesList.SelectedItem is GameTile tile)
             {
-                _viewModel.SelectProfile(tile.ProfileName);
-                Close();
+                if (_viewModel.SelectProfile(tile.ProfileName))
+                    Close();
             }
         }
 

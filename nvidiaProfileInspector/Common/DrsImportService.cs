@@ -3,6 +3,8 @@ using nvidiaProfileInspector.Common.Import;
 using nvidiaProfileInspector.Native.NVAPI2;
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Text;
 using nvw = nvidiaProfileInspector.Native.NVAPI2.NvapiDrsWrapper;
@@ -45,11 +47,32 @@ namespace nvidiaProfileInspector.Common
 
         public void ImportAllProfilesFromNvidiaTextFile(string filename)
         {
+            if (filename.EndsWith(".gz", StringComparison.OrdinalIgnoreCase))
+            {
+                var textFile = TempFile.GetTempFileName();
+                try
+                {
+                    using (var source = new GZipStream(File.OpenRead(filename), CompressionMode.Decompress))
+                    using (var target = File.Create(textFile))
+                        source.CopyTo(target);
+
+                    ImportAllProfilesFromNvidiaTextFile(textFile);
+                }
+                finally
+                {
+                    File.Delete(textFile);
+                }
+                return;
+            }
+
             DrsSession((hSession) =>
             {
                 LoadSettingsFileEx(hSession, filename);
                 SaveSettings(hSession);
             }, forceNonGlobalSession: true, preventLoadSettings: true);
+
+            // The shared session still holds the old profiles and would write them back on its next save.
+            DrsSessionScope.DestroyGlobalSession();
         }
 
         public void ExportProfiles(List<string> profileNames, string filename, bool includePredefined)

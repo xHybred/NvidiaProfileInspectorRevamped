@@ -195,8 +195,8 @@ namespace nvidiaProfileInspector.UI.Views
             if (!string.IsNullOrEmpty(profiles))
             {
                 var profile = profiles.Split(';')[0];
-                _viewModel.SelectProfile(profile);
-                _viewModel.ShowSnackbar($"Profile for '{applicationName}' has been selected!", "Success");
+                if (_viewModel.SelectProfile(profile))
+                    _viewModel.ShowSnackbar($"Profile for '{applicationName}' has been selected!", "Success");
                 return;
             }
 
@@ -287,6 +287,12 @@ namespace nvidiaProfileInspector.UI.Views
 
         private void Window_Closing(object sender, System.ComponentModel.CancelEventArgs e)
         {
+            if (!_viewModel.ConfirmPendingChanges())
+            {
+                e.Cancel = true;
+                return;
+            }
+
             try { _warmupCts?.Cancel(); } catch { }
             _themeManager.ThemeChanged -= OnThemeChanged;
             SettingsListView.SelectionChanged -= SettingsListView_SelectionChanged;
@@ -532,11 +538,12 @@ namespace nvidiaProfileInspector.UI.Views
                 if (string.IsNullOrWhiteSpace(report))
                 {
                     if (showSuccessNotification)
-                        _viewModel.ShowSnackbar("Profile(s) imported successfully!", "Success");
+                        _viewModel.ShowImportResult("Profile(s) imported successfully!", "Success");
                 }
                 else
                 {
                     MessageBoxViewModel.Show($"Some profile(s) could not be imported!\r\n\r\n{report}", "Warning", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    _viewModel.ShowImportResult("Import finished with errors.", "Warning");
                 }
             }
             catch (Exception ex)

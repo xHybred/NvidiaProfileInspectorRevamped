@@ -167,6 +167,7 @@ namespace nvidiaProfileInspector.UI.ViewModels
         public string SettingText => _item.SettingText;
         public string ValueText => _item.ValueText;
         public string ValueRaw => _item.ValueRaw;
+        public string OldValueText => IsInheritedGlobalValue ? $"{ValueText} (global)" : ValueText;
         public string GroupName => _item.GroupName;
 
         // Sort key for group name - empty names sort last using Unicode max value

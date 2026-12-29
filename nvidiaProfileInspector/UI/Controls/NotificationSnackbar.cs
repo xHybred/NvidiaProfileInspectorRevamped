@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 
 namespace nvidiaProfileInspector.UI.Controls
 {
@@ -44,6 +45,30 @@ namespace nvidiaProfileInspector.UI.Controls
         {
             get => (string)GetValue(TypeProperty);
             set => SetValue(TypeProperty, value);
+        }
+
+        public static readonly DependencyProperty IsUndoAvailableProperty = DependencyProperty.Register(
+            nameof(IsUndoAvailable),
+            typeof(bool),
+            typeof(NotificationSnackbar),
+            new PropertyMetadata(false));
+
+        public bool IsUndoAvailable
+        {
+            get => (bool)GetValue(IsUndoAvailableProperty);
+            set => SetValue(IsUndoAvailableProperty, value);
+        }
+
+        public static readonly DependencyProperty UndoCommandProperty = DependencyProperty.Register(
+            nameof(UndoCommand),
+            typeof(ICommand),
+            typeof(NotificationSnackbar),
+            new PropertyMetadata(null));
+
+        public ICommand UndoCommand
+        {
+            get => (ICommand)GetValue(UndoCommandProperty);
+            set => SetValue(UndoCommandProperty, value);
         }
 
         private static void OnIsActiveChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)

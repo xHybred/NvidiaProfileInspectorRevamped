@@ -203,6 +203,14 @@ namespace nvidiaProfileInspector.UI.ViewModels
                 }
 
                 await _updateService.PrepareInstallAsync(_lastUpdateCheckResult.LatestRelease);
+                // Shutdown() ignores a cancelled close. The updater waits until the app exits.
+                if (Application.Current.MainWindow?.DataContext is MainViewModel mainViewModel
+                    && !mainViewModel.ConfirmPendingChanges())
+                {
+                    UpdateStatusText = "The update installs when you close the app.";
+                    return;
+                }
+
                 UpdateStatusText = "Update downloaded. Restarting application...";
                 Application.Current.Shutdown();
             }

@@ -93,6 +93,12 @@ namespace nvidiaProfileInspector.UI.ViewModels
         private string _snackbarType;
         private bool _isSnackbarActive;
         private int _snackbarToken;
+        private Action _undoAction;
+        private Action _importUndoAction;
+        private int _saveCount;
+        private string _loadedProfile;
+        private bool _isRefreshingProfileNames;
+        private readonly ProfileBackupService _backupService;
         private bool _isAppearanceMenuOpen;
         private DateTime _appearanceMenuClosedAt = DateTime.MinValue;
         private string _toolbarOrientation = "Top";
@@ -123,6 +129,13 @@ namespace nvidiaProfileInspector.UI.ViewModels
             _settingService = settingService;
             _scannerService = scannerService;
             _importService = importService;
+            _backupService = new ProfileBackupService(importService);
+            // Undo restores every profile, so it would also revert anything saved after the backup.
+            DrsSettingsServiceBase.SettingsSaved += () =>
+            {
+                Interlocked.Increment(ref _saveCount);
+                SetUndoAction(null);
+            };
 
             if (_metaService == null && _settingService == null)
             {
@@ -186,7 +199,15 @@ namespace nvidiaProfileInspector.UI.ViewModels
             }
             set
             {
-                SetCurrentProfile(value);
+                // Clearing the list during a refresh writes a temporary null back through the binding.
+                if (_isRefreshingProfileNames || !HasPendingChanges || IsCurrentProfile(value))
+                {
+                    SetCurrentProfile(value);
+                    return;
+                }
+
+                // Let the dropdown finish closing before the modal prompt opens.
+                Application.Current.Dispatcher.BeginInvoke(new Action(() => TrySwitchProfile(value)));
             }
         }
 
@@ -567,6 +588,8 @@ namespace nvidiaProfileInspector.UI.ViewModels
             set => SetProperty(ref _snackbarMessage, value, nameof(SnackbarMessage));
         }
 
+        public bool IsUndoAvailable => _undoAction != null;
+
         public string SnackbarType
         {
             get => _snackbarType;
@@ -780,6 +803,7 @@ namespace nvidiaProfileInspector.UI.ViewModels
         public ICommand ApplyFilterPresetCommand { get; private set; }
         public ICommand ShowCommandPaletteCommand { get; private set; }
         public ICommand ShowPendingChangesCommand { get; private set; }
+        public ICommand UndoCommand { get; private set; }
         public ICommand ShowInstalledGamesCommand { get; private set; }
         public ICommand SetThemeCommand { get; private set; }
         public ICommand SetDensityCommand { get; private set; }
@@ -798,25 +822,176 @@ namespace nvidiaProfileInspector.UI.ViewModels
         public event Action<string> OnShowMessage;
         public event Action<string> OnShowError;
 
-        public async void ShowSnackbar(string message, string type = "Information")
+        public async void ShowSnackbar(string message, string type = "Information", Action undo = null)
         {
+            SetUndoAction(undo);
             SnackbarMessage = message;
             SnackbarType = type;
             IsSnackbarActive = true;
 
             var currentToken = ++_snackbarToken;
-            await Task.Delay(4000);
+            await Task.Delay(undo != null ? 10000 : 4000);
 
             if (currentToken == _snackbarToken)
             {
                 IsSnackbarActive = false;
+                SetUndoAction(null);
             }
+        }
+
+        private void SetUndoAction(Action undo)
+        {
+            _undoAction = undo;
+            OnPropertyChanged(nameof(IsUndoAvailable));
+        }
+
+        private async Task UndoAsync()
+        {
+            var undo = _undoAction;
+            if (undo == null)
+                return;
+
+            SetUndoAction(null);
+            var saveCount = _saveCount;
+
+            try
+            {
+                await WaitForActiveScanAsync();
+                if (saveCount != _saveCount)
+                {
+                    ShowSnackbar("Undo stopped because newer changes were saved.", "Warning");
+                    return;
+                }
+
+                undo();
+            }
+            catch (Exception ex)
+            {
+                OnShowError?.Invoke($"Undo failed: {ex.Message}");
+            }
+        }
+
+        // Backs up all profiles and returns the action that brings them back.
+        // Returns false when the user does not want to go on without a backup.
+        private bool TryCreateUndo(out Action undo)
+        {
+            undo = null;
+
+            string backupFile;
+            try
+            {
+                backupFile = _backupService.Create();
+            }
+            catch (Exception ex)
+            {
+                return MessageBoxEx.Show(
+                    $"The backup could not be saved, so this can't be undone. Continue anyway?\r\n\r\n{ex.Message}",
+                    "Backup failed",
+                    MessageBoxButton.YesNo,
+                    MessageBoxImage.Warning) == MessageBoxResult.Yes;
+            }
+
+            var profileName = _currentProfile;
+            var modifiedProfiles = _scannerService.ModifiedProfiles.ToList();
+            var userProfiles = _scannerService.UserProfiles.ToList();
+            var profileNames = _profileNames.Select(x => x.ProfileName).ToList();
+            var isPartialScan = IsScanning;
+
+            undo = () =>
+            {
+                if (HasPendingChanges && !profileNames.Contains(CurrentProfile)
+                    && MessageBoxEx.Show(
+                        $"Undo removes {_currentProfile} and its unsaved changes. Continue?",
+                        "Undo",
+                        MessageBoxButton.YesNo,
+                        MessageBoxImage.Warning) != MessageBoxResult.Yes)
+                    return;
+
+                _backupService.Restore(backupFile);
+                _scannerService.ModifiedProfiles = modifiedProfiles;
+                _scannerService.UserProfiles = new HashSet<string>(userProfiles);
+                RefreshProfilesCombo(HasPendingChanges ? _currentProfile : profileName);
+                RefreshCurrentProfile();
+                if (isPartialScan)
+                    RefreshAll();
+                ShowSnackbar("Undone.", "Success");
+            };
+            return true;
+        }
+
+        /// <summary>
+        /// Asks what to do with unsaved edits. Returns false when the caller should stop.
+        /// </summary>
+        public bool ConfirmPendingChanges()
+        {
+            if (!HasPendingChanges)
+                return true;
+
+            // During a profile switch the rows still belong to the profile that was loaded last.
+            switch (Views.Dialogs.UnsavedChangesDialog.Ask(GetProfileLabel(_loadedProfile), PendingChangesCount))
+            {
+                case Views.Dialogs.UnsavedChangesChoice.Apply:
+                    try
+                    {
+                        ApplyChanges();
+                        return !HasPendingChanges;
+                    }
+                    catch (Exception ex)
+                    {
+                        OnShowError?.Invoke(ex.Message);
+                        return false;
+                    }
+
+                case Views.Dialogs.UnsavedChangesChoice.Discard:
+                    DiscardPendingChanges();
+                    return true;
+
+                default:
+                    return false;
+            }
+        }
+
+        private string GetProfileLabel(string profileName)
+        {
+            return string.IsNullOrEmpty(profileName) || profileName == _baseProfileName ? "Global profile" : profileName;
+        }
+
+        private void DiscardPendingChanges()
+        {
+            foreach (var setting in Settings.Where(x => x.IsModified).ToList())
+                setting.ResetToOriginalValue();
+        }
+
+        private bool IsCurrentProfile(string profileName)
+        {
+            if (string.IsNullOrEmpty(profileName) || profileName == _baseProfileName)
+                profileName = DrsSettingsService.GlobalProfileName;
+
+            return string.Equals(profileName, CurrentProfile, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private bool TrySwitchProfile(string profileName)
+        {
+            if (!IsCurrentProfile(profileName) && !ConfirmPendingChanges())
+            {
+                // Puts the previous name back into the profile box.
+                OnPropertyChanged(nameof(CurrentProfile));
+                return false;
+            }
+
+            SetCurrentProfile(profileName, forceNotify: true);
+            return true;
         }
 
         private void InitializeCommands()
         {
             RefreshCommand = new RelayCommand(_ => RefreshAll());
-            RefreshCurrentProfileCommand = new RelayCommand(_ => RefreshCurrentProfile());
+            RefreshCurrentProfileCommand = new RelayCommand(_ =>
+            {
+                DiscardPendingChanges();
+                RefreshCurrentProfile();
+            });
+            UndoCommand = new AsyncRelayCommand(UndoAsync);
             ApplyCommand = new RelayCommand(ApplyChanges);
             RestoreProfileCommand = new AsyncRelayCommand(RestoreProfileAsync);
             CreateProfileCommand = new RelayCommand(CreateProfile);
@@ -867,7 +1042,7 @@ namespace nvidiaProfileInspector.UI.ViewModels
 
             _isInitializing = false;
             RefreshCurrentProfile();
-            CurrentProfile = _profileNames.FirstOrDefault()?.ProfileName;
+            OnPropertyChanged(nameof(CurrentProfile));
             OnPropertyChanged(nameof(IsGlobalProfile));
             OnPropertyChanged(nameof(ShowApplicationsArea));
             UpdateStatusBarText();
@@ -1249,10 +1424,18 @@ namespace nvidiaProfileInspector.UI.ViewModels
 
         private void RefreshProfilesCombo(string lastCurrentProfile)
         {
-            _profileNames.Clear();
             var names = _settingService.GetProfileNames(ref _baseProfileName);
-            foreach (var name in names)
-                _profileNames.Add(new ProfileListItem(name, _scannerService.UserProfiles.Contains(name)));
+            _isRefreshingProfileNames = true;
+            try
+            {
+                _profileNames.Clear();
+                foreach (var name in names)
+                    _profileNames.Add(new ProfileListItem(name, _scannerService.UserProfiles.Contains(name)));
+            }
+            finally
+            {
+                _isRefreshingProfileNames = false;
+            }
 
             ModifiedProfiles.Clear();
             foreach (var profile in _scannerService.ModifiedProfiles.OrderBy(x => x))
@@ -1281,8 +1464,18 @@ namespace nvidiaProfileInspector.UI.ViewModels
 
             if (SetProperty(ref _currentProfile, profileNameToCheck, nameof(CurrentProfile)))
             {
-                if (!_isInitializing)
+                if (_isInitializing)
+                {
+                    // The startup scan loads the new profile when it ends. Until then the old
+                    // profile's rows must not be edited or applied to the new one.
+                    Settings.Clear();
+                    RebuildSettingsView();
+                    Applications.Clear();
+                }
+                else
+                {
                     OnCurrentProfileChanged();
+                }
             }
             else if (forceNotify)
             {
@@ -1313,6 +1506,12 @@ namespace nvidiaProfileInspector.UI.ViewModels
             OnPropertyChanged(nameof(IsGlobalProfile));
             OnPropertyChanged(nameof(ShowApplicationsArea));
 
+            // Reloading the same profile (filter, theme or application changes) keeps unsaved edits.
+            var pendingEdits = string.Equals(_loadedProfile, _currentProfile, StringComparison.OrdinalIgnoreCase)
+                ? Settings.Where(x => x.IsModified).ToDictionary(x => x, GetCurrentTextForEdit)
+                : new Dictionary<SettingItemViewModel, string>();
+            _loadedProfile = _currentProfile;
+
             var tempSettings = new List<SettingItemViewModel>();
             foreach (var item in items)
             {
@@ -1327,6 +1526,10 @@ namespace nvidiaProfileInspector.UI.ViewModels
                 vm.BinaryValues = meta?.BinaryValues;
                 tempSettings.Add(vm);
             }
+
+            // An edited setting stays listed even when the new filter would hide it.
+            var listedSettingIds = new HashSet<uint>(tempSettings.Select(x => x.SettingId));
+            tempSettings.AddRange(pendingEdits.Keys.Where(x => !listedSettingIds.Contains(x.SettingId)));
 
             var settings = UserSettings.LoadSettings();
             if (settings.FavoriteSettingIds != null)
@@ -1347,12 +1550,9 @@ namespace nvidiaProfileInspector.UI.ViewModels
 
             Settings.IncrementalPatchSettingsListOrdered(sortedSettings, (s1, s2) => s1.SettingId == s2.SettingId);
 
+            RestorePendingEdits(pendingEdits);
             RebuildSettingsView();
-
-            for (var i = 0; i < Settings.Count; i++)
-            {
-                Settings[i].IsModified = false;
-            }
+            RestorePendingEdits(pendingEdits);
             OnPropertyChanged(nameof(HasPendingChanges));
             OnPropertyChanged(nameof(PendingChangesCount));
 
@@ -1361,8 +1561,64 @@ namespace nvidiaProfileInspector.UI.ViewModels
             OnSelectedSettingChanged();
         }
 
+        // Value names can change with the source filters. An edit whose name is gone would be
+        // stored as 0, so it is carried over by its raw value.
+        private string GetCurrentTextForEdit(SettingItemViewModel item)
+        {
+            var text = item.SelectedValue;
+            var shown = new SettingMeta
+            {
+                DwordValues = item.DwordValues,
+                QwordValues = item.QwordValues,
+                StringValues = item.StringValues,
+                BinaryValues = item.BinaryValues
+            };
+            var current = _metaService.GetSettingMeta(item.SettingId);
+
+            switch (item.SettingType)
+            {
+                case NVDRS_SETTING_TYPE.NVDRS_DWORD_TYPE:
+                    return DrsUtil.TryParseDwordSettingValue(shown, text, out var dword)
+                        ? DrsUtil.GetDwordSettingValueName(current, dword) : text;
+
+                case NVDRS_SETTING_TYPE.NVDRS_QWORD_TYPE:
+                    return DrsUtil.TryParseQwordSettingValue(shown, text, out var qword)
+                        ? DrsUtil.GetQwordSettingValueName(current, qword) : text;
+
+                case NVDRS_SETTING_TYPE.NVDRS_WSTRING_TYPE:
+                    return DrsUtil.GetStringSettingValueName(current, DrsUtil.ParseStringSettingValue(shown, text));
+
+                case NVDRS_SETTING_TYPE.NVDRS_BINARY_TYPE:
+                    var binary = DrsUtil.ParseBinarySettingValue(shown, text);
+                    return binary != null && DrsUtil.ParseBinarySettingValue(current, text) == null
+                        ? DrsUtil.GetBinaryString(binary) : text;
+
+                default:
+                    return text;
+            }
+        }
+
+        private void RestorePendingEdits(Dictionary<SettingItemViewModel, string> pendingEdits)
+        {
+            foreach (var setting in Settings)
+            {
+                if (pendingEdits.TryGetValue(setting, out var value))
+                {
+                    setting.SelectedValue = value;
+                    setting.MarkInheritedGlobalOverrideModified();
+                }
+                else
+                {
+                    setting.IsModified = false;
+                }
+            }
+        }
+
         private void ApplyChanges()
         {
+            if (!string.Equals(_loadedProfile, _currentProfile, StringComparison.OrdinalIgnoreCase))
+                return;
+
             var oldSelectedSettingId = _selectedSetting?.SettingId;
 
             var settingsToStore = new List<KeyValuePair<uint, string>>();
@@ -1380,6 +1636,7 @@ namespace nvidiaProfileInspector.UI.ViewModels
             {
                 _settingService.StoreSettingsToProfile(_currentProfile, settingsToStore);
                 AddModifiedProfileToCache(_currentProfile, _scannerService.UserProfiles.Contains(_currentProfile));
+                DiscardPendingChanges();
                 RefreshCurrentProfile();
                 ShowSnackbar("Settings applied successfully.", "Success");
             }
@@ -1399,6 +1656,16 @@ namespace nvidiaProfileInspector.UI.ViewModels
             {
                 foreach (SettingItemViewModel item in e.NewItems)
                 {
+                    item.PropertyChanged += OnSettingItemPropertyChanged;
+                }
+            }
+
+            // Bulk updates raise a single Reset that does not name the changed items.
+            if (e.Action == NotifyCollectionChangedAction.Reset)
+            {
+                foreach (var item in Settings)
+                {
+                    item.PropertyChanged -= OnSettingItemPropertyChanged;
                     item.PropertyChanged += OnSettingItemPropertyChanged;
                 }
             }
@@ -1470,7 +1737,7 @@ namespace nvidiaProfileInspector.UI.ViewModels
                 MessageBoxButton.YesNo,
                 MessageBoxImage.Question);
 
-            if (result == MessageBoxResult.Yes)
+            if (result == MessageBoxResult.Yes && TryCreateUndo(out var undo))
             {
                 var lastProfile = _currentProfile;
 
@@ -1481,11 +1748,12 @@ namespace nvidiaProfileInspector.UI.ViewModels
                     RemoveModifiedProfileFromCache(_currentProfile);
 
 
+                DiscardPendingChanges();
                 RefreshProfilesCombo(lastProfile);
 
                 RefreshCurrentProfile();
 
-                ShowSnackbar($"Profile successfully restored to driver defaults!", "Success");
+                ShowSnackbar($"Restored {GetProfileLabel(lastProfile)} to defaults", "Success", undo);
             }
 
             return Task.CompletedTask;
@@ -1498,6 +1766,9 @@ namespace nvidiaProfileInspector.UI.ViewModels
 
         public bool ShowCreateProfileDialog(string nameProposal, string applicationName = null)
         {
+            if (!ConfirmPendingChanges())
+                return false;
+
             var dialog = new Views.Dialogs.InputDialog("Create Profile",
             "Enter a unique name for your new custom driver profile.",
             nameProposal ?? "", false, (val) =>
@@ -1530,21 +1801,22 @@ namespace nvidiaProfileInspector.UI.ViewModels
         private Task DeleteProfileAsync()
         {
             var result = MessageBoxEx.Show(
-                $"Really delete this profile?\r\n\r\nNote: NVIDIA predefined profiles can not be restored until next driver installation!",
+                $"Really delete this profile?\r\n\r\nYou can undo this right after deleting.",
                 "Delete Profile",
                 MessageBoxButton.YesNo,
                 MessageBoxImage.Question);
 
-            if (result == MessageBoxResult.Yes)
+            if (result == MessageBoxResult.Yes && TryCreateUndo(out var undo))
             {
                 try
                 {
                     var deletedProfileName = _currentProfile;
                     _settingService.DeleteProfile(_currentProfile);
+                    DiscardPendingChanges();
                     RemoveModifiedProfileFromCache(deletedProfileName);
                     RefreshProfilesCombo(null);
                     SetCurrentProfile(DrsSettingsService.GlobalProfileName, forceNotify: true);
-                    ShowSnackbar("Profile successfully deleted.", "Success");
+                    ShowSnackbar($"Deleted {deletedProfileName}", "Success", undo);
                 }
                 catch (Exception ex)
                 {
@@ -1746,6 +2018,9 @@ namespace nvidiaProfileInspector.UI.ViewModels
                     .Select(Path.GetFullPath)
                     .Distinct(StringComparer.InvariantCultureIgnoreCase)
                     .ToArray();
+                if (!TryCreateUndo(out _importUndoAction))
+                    return "Import canceled.";
+
                 var report = _importService.ImportProfiles(normalizedFiles, mode);
 
                 RefreshProfilesCombo(_currentProfile);
@@ -1757,6 +2032,12 @@ namespace nvidiaProfileInspector.UI.ViewModels
                 OnShowError?.Invoke($"Import Error: {ex.Message}");
                 return ex.Message;
             }
+        }
+
+        public void ShowImportResult(string message, string type)
+        {
+            ShowSnackbar(message, type, _importUndoAction);
+            _importUndoAction = null;
         }
 
         // Whether the given files would import into an already-existing profile (and thus
@@ -1786,9 +2067,9 @@ namespace nvidiaProfileInspector.UI.ViewModels
             {
                 var report = ImportFiles(dialog.FileNames);
                 if (string.IsNullOrEmpty(report))
-                    ShowSnackbar("Profile(s) successfully imported!", "Success");
+                    ShowImportResult("Profile(s) successfully imported!", "Success");
                 else
-                    ShowSnackbar($"Some profile(s) could not imported!\r\n\r\n{report}", "Warning");
+                    ShowImportResult($"Some profile(s) could not be imported!\r\n\r\n{report}", "Warning");
             }
         }
 
@@ -1810,6 +2091,9 @@ namespace nvidiaProfileInspector.UI.ViewModels
                     .Distinct(StringComparer.InvariantCultureIgnoreCase)
                     .ToArray();
 
+                if (!TryCreateUndo(out _importUndoAction))
+                    return;
+
                 try
                 {
                     var report = _importService.MergeProfiles(normalizedFiles);
@@ -1817,47 +2101,53 @@ namespace nvidiaProfileInspector.UI.ViewModels
                     RefreshCurrentProfile();
 
                     if (string.IsNullOrEmpty(report))
-                        ShowSnackbar("Imported profile(s) were merged successfully.", "Success");
+                        ShowImportResult("Imported profile(s) were merged successfully.", "Success");
                     else
-                        ShowSnackbar($"Merge completed with warnings:\r\n\r\n{report}", "Warning");
+                        ShowImportResult($"Merge completed with warnings:\r\n\r\n{report}", "Warning");
                 }
                 catch (Exception ex)
                 {
                     OnShowError?.Invoke($"Import Error: {ex.Message}");
+                    ShowImportResult("Import finished with errors.", "Warning");
                 }
             }
         }
 
-        public void ImportAllProfilesNVIDIAFormat()
+        public async void ImportAllProfilesNVIDIAFormat()
         {
             var dialog = new Microsoft.Win32.OpenFileDialog
             {
                 DefaultExt = "*.txt",
-                Filter = "NVIDIA Text Files|*.txt"
+                Filter = "NVIDIA Text Files and Backups|*.txt;*.txt.gz"
             };
 
-            if (dialog.ShowDialog() == true)
+            if (dialog.ShowDialog() != true)
+                return;
+
+            await WaitForActiveScanAsync();
+            if (ConfirmPendingChanges() && TryCreateUndo(out _importUndoAction))
             {
                 try
                 {
                     _importService.ImportAllProfilesFromNvidiaTextFile(dialog.FileName);
+                    RefreshProfilesCombo(_currentProfile);
                     RefreshCurrentProfile();
-                    ShowSnackbar("All profiles imported successfully!", "Success");
+                    ShowImportResult("All profiles imported successfully!", "Success");
                 }
                 catch (Exception ex)
                 {
                     OnShowError?.Invoke($"Import Error: {ex.Message}");
+                    ShowImportResult("Import finished with errors.", "Warning");
                 }
             }
         }
 
-        public void SelectProfile(string profileName)
+        public bool SelectProfile(string profileName)
         {
             if (string.Equals(profileName, _baseProfileName, StringComparison.OrdinalIgnoreCase))
                 profileName = DrsSettingsService.GlobalProfileName;
 
-            if (_profileNames.Any(x => x.ProfileName == profileName))
-                SetCurrentProfile(profileName, forceNotify: true);
+            return _profileNames.Any(x => x.ProfileName == profileName) && TrySwitchProfile(profileName);
         }
 
         public string FindProfilesUsingApplication(string applicationName)
@@ -1974,7 +2264,7 @@ namespace nvidiaProfileInspector.UI.ViewModels
         private void NavigateToGlobalProfile()
         {
             if (_profileNames.Count > 0)
-                SetCurrentProfile(_profileNames[0].ProfileName, forceNotify: true);
+                TrySwitchProfile(_profileNames[0].ProfileName);
         }
 
         private void ToggleFavorite(object parameter)
