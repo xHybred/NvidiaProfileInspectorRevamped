@@ -49,7 +49,7 @@ The goals are:
 | Editing | Inline value editors, bit editor, favorites, setting descriptions, copy to clipboard, and a review of unsaved changes |
 | Profiles | Create, duplicate, compare, pin, import and export profiles, reusable presets, drag-and-drop `.nip` files, and OS file association |
 | Backups | All profiles are backed up before an import, restore or delete, with **Undo** right after |
-| Games | Lists running 3D apps and installed games from Steam, Epic, GOG, EA, Ubisoft and the Start Menu |
+| Games | Lists running 3D apps and installed games |
 | Updates | Built-in updater with Release and Prerelease channels |
 | Window handling | Saved window placement is validated against your current monitors and recovered automatically (7.3.2+) |
 | Quality of life | Command palette, keyboard shortcuts, single-instance import forwarding, crash logs, high-DPI support |
@@ -143,8 +143,7 @@ is usually enough for new settings to take effect.
   and applies presets you saved.
 - **Import** and **Export** use `.nip` files, with merge or replace modes.
 - Drag and drop `.nip` files onto the window, or open them directly from Explorer.
-- **Games** lists running 3D apps and installed games from Steam, Epic, GOG, EA, Ubisoft and the Start Menu. Click one to
-  open its profile.
+- **Games** lists running 3D apps and installed games from Steam, Epic, Xbox, GOG, EA, Ubisoft and elsewhere.
 - **Active 3D Apps** in the Add Application dialog adds a running game to the profile.
 - **Reload** re-reads profiles from the driver. **Review** shows unsaved edits with their old and new values, and
   **Discard** drops them.

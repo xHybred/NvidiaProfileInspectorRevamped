@@ -216,10 +216,10 @@
                 Margin="12,0,0,0"
                 VerticalAlignment="Center"
                 VerticalContentAlignment="Center"
-                Content="Start Menu"
+                Content="Xbox"
                 FontSize="11"
                 Foreground="{DynamicResource TextSecondaryBrush}"
-                IsChecked="{Binding ShowStartMenu, Mode=TwoWay}" />
+                IsChecked="{Binding ShowXbox, Mode=TwoWay}" />
             <CheckBox
                 Margin="12,0,0,0"
                 VerticalAlignment="Center"
@@ -244,6 +244,22 @@
                 FontSize="11"
                 Foreground="{DynamicResource TextSecondaryBrush}"
                 IsChecked="{Binding ShowUbisoft, Mode=TwoWay}" />
+            <CheckBox
+                Margin="12,0,0,0"
+                VerticalAlignment="Center"
+                VerticalContentAlignment="Center"
+                Content="Other games"
+                FontSize="11"
+                Foreground="{DynamicResource TextSecondaryBrush}"
+                IsChecked="{Binding ShowOther, Mode=TwoWay}" />
+            <CheckBox
+                Margin="12,0,0,0"
+                VerticalAlignment="Center"
+                VerticalContentAlignment="Center"
+                Content="Programs"
+                FontSize="11"
+                Foreground="{DynamicResource TextSecondaryBrush}"
+                IsChecked="{Binding ShowPrograms, Mode=TwoWay}" />
         </WrapPanel>
 
 
@@ -314,7 +330,7 @@
                                 FontSize="10"
                                 Foreground="{DynamicResource TextSecondaryBrush}"
                                 PreviewMouseLeftButtonDown="HideTile_PreviewMouseDown"
-                                ToolTip="Hide this game" />
+                                ToolTip="Hide" />
                         </Grid>
                     </Border>
                 </DataTemplate>

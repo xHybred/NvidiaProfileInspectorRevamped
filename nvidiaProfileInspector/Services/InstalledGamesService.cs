@@ -37,6 +37,8 @@ namespace nvidiaProfileInspector.Services
         private readonly object _cacheSync = new object();
         private List<InstalledGameInfo> _cachedResults;
 
+        public const string ProgramSource = "Program";
+
         private static readonly ConcurrentDictionary<string, ImageSource> _iconCache =
             new ConcurrentDictionary<string, ImageSource>(StringComparer.OrdinalIgnoreCase);
 
@@ -68,7 +70,7 @@ namespace nvidiaProfileInspector.Services
 
         private static string GetPersistedFilename()
         {
-            try { return Path.Combine(UserSettings.GetProductDataFolder(), "installed-games.xml"); }
+            try { return Path.Combine(UserSettings.GetProductDataFolder(), "game-list.xml"); }
             catch { return null; }
         }
 
@@ -114,6 +116,7 @@ namespace nvidiaProfileInspector.Services
                 List<InstalledGameInfo> snapshot;
                 lock (_cacheSync) { snapshot = _cachedResults == null ? new List<InstalledGameInfo>() : new List<InstalledGameInfo>(_cachedResults); }
                 XMLHelper<List<InstalledGameInfo>>.SerializeToXmlFile(snapshot, path, Encoding.Unicode, true);
+                File.Delete(Path.Combine(Path.GetDirectoryName(path), "installed-games.xml"));
             }
             catch { }
         }
@@ -205,7 +208,7 @@ namespace nvidiaProfileInspector.Services
                 var profile = profiles[0];
                 results.Add(new InstalledGameInfo
                 {
-                    DisplayName = candidate.DisplayName,
+                    DisplayName = candidate.DisplayName ?? (profiles.Count == 1 ? profile : PrettifyExeName(candidate.ExeName)),
                     ExeName = candidate.ExeName,
                     ExePath = candidate.ExePath,
                     Source = candidate.Source,
@@ -291,6 +294,7 @@ namespace nvidiaProfileInspector.Services
             {
                 Tuple.Create("Scanning Steam libraries...", (Func<CancellationToken, IEnumerable<Candidate>>)ScanSteam),
                 Tuple.Create("Scanning Epic library...", (Func<CancellationToken, IEnumerable<Candidate>>)ScanEpic),
+                Tuple.Create("Scanning Xbox library...", (Func<CancellationToken, IEnumerable<Candidate>>)ScanXbox),
                 Tuple.Create("Scanning GOG library...", (Func<CancellationToken, IEnumerable<Candidate>>)ScanGog),
                 Tuple.Create("Scanning EA library...", (Func<CancellationToken, IEnumerable<Candidate>>)ScanEa),
                 Tuple.Create("Scanning Ubisoft library...", (Func<CancellationToken, IEnumerable<Candidate>>)ScanUbisoft),
@@ -307,7 +311,65 @@ namespace nvidiaProfileInspector.Services
                 }
             }
 
+            progress?.Report("Scanning other games...");
+            var gameFolders = list
+                .Where(c => c.Source != ProgramSource)
+                .Select(c => Path.GetDirectoryName(c.ExePath) + "\\")
+                .ToList();
+            foreach (var path in GetGamesKnownToWindows())
+            {
+                token.ThrowIfCancellationRequested();
+                if (path.IndexOf(@"\steamapps\", StringComparison.OrdinalIgnoreCase) >= 0
+                    || gameFolders.Any(folder => path.StartsWith(folder, StringComparison.OrdinalIgnoreCase))
+                    || IsExcludedExeName(Path.GetFileName(path))
+                    || !File.Exists(path))
+                    continue;
+
+                add(new Candidate { ExeName = Path.GetFileName(path), ExePath = path, Source = "Other" });
+            }
+
             return list;
+        }
+
+        private static List<string> GetGamesKnownToWindows()
+        {
+            const int gameType = 1;
+            var result = new List<string>();
+            try
+            {
+                using (var games = Registry.CurrentUser.OpenSubKey(@"System\GameConfigStore\Children", false))
+                {
+                    foreach (var name in games?.GetSubKeyNames() ?? new string[0])
+                    {
+                        using (var game = games.OpenSubKey(name, false))
+                        {
+                            if (!(game?.GetValue("Type") is int type) || type != gameType)
+                                continue;
+
+                            // Minecraft is recorded as java.exe, which many programs share.
+                            var path = game.GetValue("MatchedExeFullPath") as string;
+                            if (!string.IsNullOrEmpty(path) && !Regex.IsMatch(path, @"\\javaw?\.exe$", RegexOptions.IgnoreCase))
+                                result.Add(path);
+                        }
+                    }
+                }
+            }
+            catch { }
+            return result;
+        }
+
+        private static bool IsGame(string exePath, List<string> knownGames)
+        {
+            var folder = Path.GetDirectoryName(exePath) + "\\";
+            if (File.Exists(folder + "UnityPlayer.dll")
+                || exePath.EndsWith("-Shipping.exe", StringComparison.OrdinalIgnoreCase))
+                return true;
+
+            // Unreal games start from a small exe above the real one in <Project>\Binaries.
+            return knownGames.Any(game =>
+                string.Equals(game, exePath, StringComparison.OrdinalIgnoreCase)
+                || (game.StartsWith(folder, StringComparison.OrdinalIgnoreCase)
+                    && Regex.IsMatch(game.Substring(folder.Length), @"^[^\\]+\\Binaries\\", RegexOptions.IgnoreCase)));
         }
 
         private static bool IsExcludedExeName(string fileName)
@@ -598,8 +660,14 @@ namespace nvidiaProfileInspector.Services
                 DisplayName = string.IsNullOrEmpty(displayName) ? PrettifyExeName(exeName) : displayName,
                 ExeName = exeName,
                 ExePath = fullPath,
-                Source = "Epic"
+                Source = IsEpicProgram(content) ? ProgramSource : "Epic"
             };
+        }
+
+        private static bool IsEpicProgram(string manifest)
+        {
+            var categories = Regex.Match(manifest, "\"AppCategories\"\\s*:\\s*\\[(?<list>[^\\]]+)\\]").Groups["list"].Value;
+            return categories.Contains("\"") && !categories.Contains("\"games");
         }
 
         private static string ExtractJsonValue(string content, string propertyName)
@@ -609,6 +677,73 @@ namespace nvidiaProfileInspector.Services
             var match = Regex.Match(content, "\"" + Regex.Escape(propertyName) + "\"\\s*:\\s*\"(?<value>(?:\\\\.|[^\"])*)\"",
                 RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
             return match.Success ? match.Groups["value"].Value : string.Empty;
+        }
+
+        #endregion
+
+        #region Xbox
+
+        private IEnumerable<Candidate> ScanXbox(CancellationToken token)
+        {
+            var result = new List<Candidate>();
+            try
+            {
+                using (var hklm = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64))
+                using (var services = hklm.OpenSubKey(@"SOFTWARE\Microsoft\GamingServices", false))
+                using (var roots = services?.OpenSubKey(@"PackageRepository\Root", false))
+                {
+                    foreach (var contentId in roots?.GetSubKeyNames() ?? new string[0])
+                    {
+                        using (var content = roots.OpenSubKey(contentId, false))
+                        {
+                            foreach (var name in content?.GetSubKeyNames() ?? new string[0])
+                            {
+                                token.ThrowIfCancellationRequested();
+                                using (var package = content.OpenSubKey(name, false))
+                                    result.AddRange(ReadXboxPackage(services, package));
+                            }
+                        }
+                    }
+                }
+            }
+            catch (OperationCanceledException) { throw; }
+            catch { }
+            return result;
+        }
+
+        private static List<Candidate> ReadXboxPackage(RegistryKey services, RegistryKey package)
+        {
+            var result = new List<Candidate>();
+            var packageName = package?.GetValue("Package") as string;
+            var folder = package?.GetValue("Root") as string;
+            if (string.IsNullOrEmpty(packageName) || string.IsNullOrEmpty(folder))
+                return result;
+            if (folder.StartsWith(@"\\?\", StringComparison.Ordinal))
+                folder = folder.Substring(4);
+
+            using (var config = services.OpenSubKey(@"GameConfig\" + packageName, false))
+            using (var visuals = config?.OpenSubKey("ShellVisuals", false))
+            using (var executables = config?.OpenSubKey("Executable", false))
+            {
+                var displayName = visuals?.GetValue("DefaultDisplayName") as string;
+                if (string.IsNullOrEmpty(displayName) || displayName.StartsWith("ms-resource:", StringComparison.OrdinalIgnoreCase))
+                    displayName = null;
+
+                foreach (var index in executables?.GetSubKeyNames() ?? new string[0])
+                {
+                    using (var executable = executables.OpenSubKey(index, false))
+                    {
+                        var relativePath = executable?.GetValue("Name") as string;
+                        if (string.IsNullOrEmpty(relativePath))
+                            continue;
+
+                        var path = Path.Combine(folder, relativePath);
+                        if (File.Exists(path) && !IsExcludedExeName(Path.GetFileName(path)))
+                            result.Add(new Candidate { DisplayName = displayName, ExeName = Path.GetFileName(path), ExePath = path, Source = "Xbox" });
+                    }
+                }
+            }
+            return result;
         }
 
         #endregion
@@ -887,6 +1022,7 @@ namespace nvidiaProfileInspector.Services
             }
             catch { }
 
+            var knownGames = GetGamesKnownToWindows();
             foreach (var root in roots)
             {
                 if (!Directory.Exists(root))
@@ -900,7 +1036,7 @@ namespace nvidiaProfileInspector.Services
                 {
                     token.ThrowIfCancellationRequested();
                     Candidate candidate = null;
-                    try { candidate = ScanShortcut(link); }
+                    try { candidate = ScanShortcut(link, knownGames); }
                     catch { candidate = null; }
                     if (candidate != null)
                         yield return candidate;
@@ -908,7 +1044,7 @@ namespace nvidiaProfileInspector.Services
             }
         }
 
-        private Candidate ScanShortcut(string linkPath)
+        private Candidate ScanShortcut(string linkPath, List<string> knownGames)
         {
             ShellLink link;
             try { link = new ShellLink(linkPath); }
@@ -939,7 +1075,7 @@ namespace nvidiaProfileInspector.Services
                 DisplayName = displayName,
                 ExeName = exeName,
                 ExePath = fullPath,
-                Source = "Start Menu"
+                Source = IsGame(fullPath, knownGames) ? "Other" : ProgramSource
             };
         }
 

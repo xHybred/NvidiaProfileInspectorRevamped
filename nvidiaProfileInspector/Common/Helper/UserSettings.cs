@@ -60,6 +60,8 @@ namespace nvidiaProfileInspector.Common.Helper
 
         public List<string> DisabledGameSources { get; set; } = new List<string>();
 
+        public bool ShowPrograms { get; set; } = false;
+
         public string Win11BackdropMode { get; set; } = "Default";
 
         // Source filter selection (replaces the legacy SettingsFilterMode combo).
