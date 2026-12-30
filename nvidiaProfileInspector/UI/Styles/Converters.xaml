@@ -18,6 +18,7 @@
     <converters:InverseBoolConverter x:Key="InverseBoolConverter" />
     <converters:ProfileNameToIconConverter x:Key="ProfileNameToIconConverter" />
     <converters:SettingIdToDescriptionConverter x:Key="SettingIdToDescriptionConverter" />
+    <converters:StringEqualsConverter x:Key="StringEqualsConverter" />
     <converters:NullToVisibilityConverter x:Key="NullToVisibilityConverter" />
 
 </ResourceDictionary>

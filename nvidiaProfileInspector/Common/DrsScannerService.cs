@@ -1,303 +1,117 @@
-using nvidiaProfileInspector.Common.Helper;
-using nvidiaProfileInspector.Native.NVAPI2;
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
-using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
-using nvw = nvidiaProfileInspector.Native.NVAPI2.NvapiDrsWrapper;
 
 namespace nvidiaProfileInspector.Common
 {
-
-
     public class DrsScannerService : DrsSettingsServiceBase
     {
-
         public DrsScannerService(DrsSettingsMetaService metaService, DrsDecrypterService decrpterService)
             : base(metaService, decrpterService)
         { }
-
 
         public List<CachedSettings> CachedSettings = new List<CachedSettings>();
         public List<string> ModifiedProfiles = new List<string>();
         public HashSet<string> UserProfiles = new HashSet<string>();
 
-        // most common setting ids as start pattern for the heuristic scan
-        private readonly uint[] _commonSettingIds = new uint[] { 0x1095DEF8, 0x1033DCD2, 0x1033CEC1,
-                            0x10930F46, 0x00A06946, 0x10ECDB82, 0x20EBD7B8, 0x0095DEF9, 0x00D55F7D,
-                            0x1033DCD3, 0x1033CEC2, 0x2072F036, 0x00664339, 0x002C7F45, 0x209746C1,
-                            0x0076E164, 0x20FF7493, 0x204CFF7B };
-
-
-        private bool CheckCommonSetting(IntPtr hSession, IntPtr hProfile, NVDRS_PROFILE profile,
-            ref int checkedSettingsCount, uint checkSettingId, bool addToScanResult,
-            ref List<uint> alreadyCheckedSettingIds)
+        public async Task ScanProfileSettingsAsync(IProgress<int> progress, CancellationToken token = default(CancellationToken))
         {
+            var modifiedProfiles = new List<string>();
+            var userProfiles = new List<string>();
+            var cachedSettings = new Dictionary<uint, CachedSettings>();
+            var modifiedBefore = ModifiedProfiles.ToList();
+            var userBefore = UserProfiles.ToList();
 
-            if (checkedSettingsCount >= profile.numOfSettings)
-                return false;
-
-            var setting = new NVDRS_SETTING();
-            setting.version = nvw.NVDRS_SETTING_VER;
-
-            if (nvw.Instance.DRS_GetSetting(hSession, hProfile, checkSettingId, ref setting) != NvAPI_Status.NVAPI_OK)
-                return false;
-
-            if (setting.settingLocation != NVDRS_SETTING_LOCATION.NVDRS_CURRENT_PROFILE_LOCATION)
-                return false;
-
-            if (!addToScanResult && setting.isCurrentPredefined == 1)
+            await Task.Run(() => DrsSession((hSession) =>
             {
-                checkedSettingsCount++;
-            }
-            else if (addToScanResult)
-            {
-                if (decrypter != null)
+                var profileHandles = EnumProfileHandles(hSession);
+                var lastPercent = -1;
+
+                for (int i = 0; i < profileHandles.Count && !token.IsCancellationRequested; i++)
                 {
-                    decrypter.DecryptSettingIfNeeded(profile.profileName, ref setting);
-                }
+                    var percent = i * 100 / profileHandles.Count;
+                    if (percent != lastPercent)
+                        progress?.Report(lastPercent = percent);
 
-                checkedSettingsCount++;
-                AddScannedSettingToCache(profile, setting);
-                alreadyCheckedSettingIds.Add(setting.settingId);
-                return (setting.isCurrentPredefined != 1);
-            }
-            else if (setting.isCurrentPredefined != 1)
-            {
-                return true;
-            }
+                    var profile = GetProfileInfo(hSession, profileHandles[i]);
+                    var settings = GetProfileSettings(hSession, profileHandles[i], profile);
 
-            return false;
-        }
+                    if (profile.isPredefined == 0)
+                        userProfiles.Add(profile.profileName);
 
+                    if (profile.isPredefined == 0 || settings.Any(x => x.isCurrentPredefined != 1))
+                        modifiedProfiles.Add(profile.profileName);
 
-        private int CalcPercent(int current, int max)
-        {
-            return (current > 0) ? (int)Math.Round((current * 100f) / max) : 0; ;
-        }
-
-        public async Task ScanProfileSettingsAsync(bool justModified, IProgress<int> progress, CancellationToken token = default(CancellationToken))
-        {
-            await Task.Run(() =>
-            {
-                ModifiedProfiles = new List<string>();
-                UserProfiles = new HashSet<string>();
-                var knownPredefines = new List<uint>(_commonSettingIds);
-
-                DrsSession((hSession) =>
-                {
-                    IntPtr hBaseProfile = GetProfileHandle(hSession, "");
-                    var profileHandles = EnumProfileHandles(hSession);
-
-                    var maxProfileCount = profileHandles.Count;
-                    int curProfilePos = 0;
-
-                    foreach (IntPtr hProfile in profileHandles)
+                    foreach (var setting in settings)
                     {
-                        if (token.IsCancellationRequested) break;
-
-                        progress?.Report(CalcPercent(curProfilePos++, maxProfileCount));
-
-                        var profile = GetProfileInfo(hSession, hProfile);
-
-                        int checkedSettingsCount = 0;
-                        var alreadyChecked = new List<uint>();
-
-                        bool foundModifiedProfile = false;
-                        if (profile.isPredefined == 0)
-                        {
-                            ModifiedProfiles.Add(profile.profileName);
-                            UserProfiles.Add(profile.profileName);
-                            foundModifiedProfile = true;
-                            if (justModified) continue;
-                        }
-
-
-                        foreach (uint kpd in knownPredefines)
-                        {
-                            if (CheckCommonSetting(hSession, hProfile, profile,
-                               ref checkedSettingsCount, kpd, !justModified, ref alreadyChecked))
-                            {
-                                if (!foundModifiedProfile)
-                                {
-                                    foundModifiedProfile = true;
-                                    ModifiedProfiles.Add(profile.profileName);
-                                    if (justModified) break;
-                                }
-                            }
-                        }
-
-                        if ((foundModifiedProfile && justModified) || checkedSettingsCount >= profile.numOfSettings)
+                        if (setting.isPredefinedValid != 1)
                             continue;
 
-                        var settings = GetProfileSettings(hSession, hProfile, profile.numOfSettings);
-                        foreach (var setting in settings)
-                        {
-                            if (knownPredefines.IndexOf(setting.settingId) < 0)
-                                knownPredefines.Add(setting.settingId);
+                        if (!cachedSettings.TryGetValue(setting.settingId, out var cachedSetting))
+                            cachedSettings[setting.settingId] = cachedSetting = new CachedSettings(setting.settingId, setting.settingType);
 
-                            if (!justModified && alreadyChecked.IndexOf(setting.settingId) < 0)
-                                AddScannedSettingToCache(profile, setting);
-
-                            if (setting.isCurrentPredefined != 1)
-                            {
-                                if (!foundModifiedProfile)
-                                {
-                                    foundModifiedProfile = true;
-                                    ModifiedProfiles.Add(profile.profileName);
-                                    if (justModified) break;
-                                }
-                            }
-                        }
+                        cachedSetting.AddPredefinedValue(setting, profile.profileName);
                     }
-                });
+                }
+            }));
 
-            });
-
-            ModifiedProfiles = ModifiedProfiles.OrderBy(x => x).ToList();
-            UserProfiles = new HashSet<string>(UserProfiles.OrderBy(x => x).ToList());
+            CachedSettings = cachedSettings.Values.ToList();
+            ModifiedProfiles = KeepChangesDuringScan(modifiedProfiles, modifiedBefore, ModifiedProfiles).OrderBy(x => x).ToList();
+            UserProfiles = new HashSet<string>(KeepChangesDuringScan(userProfiles, userBefore, UserProfiles));
         }
 
-
-        private void AddScannedSettingToCache(NVDRS_PROFILE profile, NVDRS_SETTING setting)
+        // Profiles can be edited while the scan runs, after it has already read them.
+        private static IEnumerable<string> KeepChangesDuringScan(IEnumerable<string> scanned, List<string> before, IEnumerable<string> now)
         {
-            // 3D Vision is dead so dont bother scanning those values for improved scan performance
-            bool allowAddValue = !((setting.settingId & 0x70000000) == 0x70000000);
-            //bool allowAddValue = true;
-
-            var cachedSetting = CachedSettings
-                .FirstOrDefault(x => x.SettingId.Equals(setting.settingId));
-
-            bool cacheEntryExists = true;
-            if (cachedSetting == null)
-            {
-                cacheEntryExists = false;
-                cachedSetting = new CachedSettings(setting.settingId, setting.settingType);
-            }
-
-            if (setting.isPredefinedValid == 1)
-            {
-                if (allowAddValue)
-                {
-                    if (setting.settingType == NVDRS_SETTING_TYPE.NVDRS_WSTRING_TYPE)
-                        cachedSetting.AddStringValue(setting.predefinedValue.stringValue, profile.profileName);
-                    else if (setting.settingType == NVDRS_SETTING_TYPE.NVDRS_DWORD_TYPE)
-                        cachedSetting.AddDwordValue(setting.predefinedValue.dwordValue, profile.profileName);
-                    else if (setting.settingType == NVDRS_SETTING_TYPE.NVDRS_QWORD_TYPE)
-                        cachedSetting.AddQwordValue(setting.predefinedValue.qwordValue, profile.profileName);
-                    else if (setting.settingType == NVDRS_SETTING_TYPE.NVDRS_BINARY_TYPE)
-                        cachedSetting.AddBinaryValue(setting.predefinedValue.binaryValue, profile.profileName);
-
-                }
-                else
-                    cachedSetting.ProfileCount++;
-
-                if (!cacheEntryExists)
-                    CachedSettings.Add(cachedSetting);
-            }
-
+            var current = now.ToList();
+            return scanned.Except(before.Except(current)).Union(current.Except(before));
         }
 
         public string FindProfilesUsingApplication(string applicationName)
         {
-            string lowerApplicationName = applicationName.ToLowerInvariant();
-            string tmpfile = TempFile.GetTempFileName();
-
-            try
-            {
-                var matchingProfiles = new List<string>();
-
-                DrsSession((hSession) =>
-                {
-                    SaveSettingsFileEx(hSession, tmpfile);
-                });
-
-                if (File.Exists(tmpfile))
-                {
-                    string content = File.ReadAllText(tmpfile);
-                    string pattern = "\\sProfile\\s\\\"(?<profile>.*?)\\\"(?<scope>.*?Executable.*?)EndProfile";
-                    foreach (Match m in Regex.Matches(content, pattern, RegexOptions.Singleline))
-                    {
-                        string scope = m.Result("${scope}");
-                        foreach (Match ms in Regex.Matches(scope, "Executable\\s\\\"(?<app>.*?)\\\"", RegexOptions.Singleline))
-                        {
-                            if (ms.Result("${app}").ToLowerInvariant() == lowerApplicationName)
-                            {
-                                matchingProfiles.Add(m.Result("${profile}"));
-                            }
-                        }
-                    }
-                }
-
-                return string.Join(";", matchingProfiles);
-            }
-            finally
-            {
-                if (File.Exists(tmpfile))
-                    File.Delete(tmpfile);
-            }
+            return string.Join(";", ReadProfileApplications()
+                .Where(x => string.Equals(x.Value, applicationName, StringComparison.OrdinalIgnoreCase))
+                .Select(x => x.Key));
         }
 
-        /// <summary>
-        /// Bulk version of <see cref="FindProfilesUsingApplication"/>: a single driver
-        /// database dump matched against many exe names at once. Keys are lower-cased
-        /// file names; values are sorted profile names (empty when unmatched).
-        /// </summary>
+        /// <summary>Keys are lower-cased file names. An exe without a profile gets an empty list.</summary>
         public Dictionary<string, List<string>> FindProfilesUsingApplications(IEnumerable<string> applicationNames)
         {
-            var wanted = new HashSet<string>(
-                (applicationNames ?? Enumerable.Empty<string>())
-                    .Where(s => !string.IsNullOrWhiteSpace(s))
-                    .Select(s => s.ToLowerInvariant()));
             var result = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
-            foreach (var key in wanted)
-                result[key] = new List<string>();
-            if (wanted.Count == 0)
+            foreach (var name in applicationNames.Where(x => !string.IsNullOrWhiteSpace(x)))
+                result[name.ToLowerInvariant()] = new List<string>();
+
+            if (result.Count == 0)
                 return result;
 
-            string tmpfile = TempFile.GetTempFileName();
-            try
+            foreach (var application in ReadProfileApplications())
             {
-                DrsSession((hSession) =>
-                {
-                    SaveSettingsFileEx(hSession, tmpfile);
-                });
-
-                if (File.Exists(tmpfile))
-                {
-                    string content = File.ReadAllText(tmpfile);
-                    string pattern = "\\sProfile\\s\\\"(?<profile>.*?)\\\"(?<scope>.*?Executable.*?)EndProfile";
-                    foreach (Match m in Regex.Matches(content, pattern, RegexOptions.Singleline))
-                    {
-                        string profile = m.Result("${profile}");
-                        string scope = m.Result("${scope}");
-                        foreach (Match ms in Regex.Matches(scope, "Executable\\s\\\"(?<app>.*?)\\\"", RegexOptions.Singleline))
-                        {
-                            string entry = ms.Result("${app}");
-                            string fileName = Path.GetFileName(entry).ToLowerInvariant();
-                            foreach (var candidate in new[] { entry.ToLowerInvariant(), fileName })
-                            {
-                                List<string> list;
-                                if (result.TryGetValue(candidate, out list) && !list.Contains(profile))
-                                    list.Add(profile);
-                            }
-                        }
-                    }
-                }
-            }
-            finally
-            {
-                if (File.Exists(tmpfile))
-                    File.Delete(tmpfile);
+                var fileName = application.Value.Substring(application.Value.LastIndexOfAny(new[] { '/', '\\' }) + 1);
+                if ((result.TryGetValue(application.Value, out var profiles) || result.TryGetValue(fileName, out profiles))
+                    && !profiles.Contains(application.Key))
+                    profiles.Add(application.Key);
             }
 
-            foreach (var list in result.Values)
-                list.Sort(StringComparer.OrdinalIgnoreCase);
+            foreach (var profiles in result.Values)
+                profiles.Sort(StringComparer.OrdinalIgnoreCase);
             return result;
         }
 
+        // Pairs of profile name and exe name.
+        private List<KeyValuePair<string, string>> ReadProfileApplications()
+        {
+            var result = new List<KeyValuePair<string, string>>();
+            var profileName = "";
+            foreach (var line in DrsSession(ReadSettingsText).Split('\n'))
+            {
+                profileName = GetProfileNameFromSettingsText(line) ?? profileName;
+
+                if (line.StartsWith("    Executable \"", StringComparison.Ordinal))
+                    result.Add(new KeyValuePair<string, string>(profileName, GetQuotedText(line)));
+            }
+            return result;
+        }
     }
 }

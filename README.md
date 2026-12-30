@@ -40,15 +40,16 @@ The goals are:
 
 | Area | NVPI Revamped |
 | --- | --- |
-| UI | Complete WPF rewrite with a custom title bar, top toolbar or side rail, and a resizable settings grid |
+| UI | Complete WPF rewrite with a custom title bar, a searchable profile picker, a details panel and a resizable settings grid |
 | Themes | Six built-in themes: Onyx, Midnight, Vanta, Ember, Slate and Clean White |
 | Density | Modern, Compact and Classic layouts, plus Modern/Classic text rendering |
 | Window effects | Mica, Mica Variant, Acrylic, Glass and Disabled backdrop modes |
 | Settings sources | Common (CSN), Driver API, Driver Constants, Reference and Predefined Scan, all individually toggleable |
-| Search | Full-text filter with advanced source/value filters, filter presets, modified-only mode and search across modified profiles |
-| Editing | Inline value editors, bit editor, favourites, setting descriptions, copy to clipboard, per-profile reload and discard |
-| Profiles | Create, delete, import and export profiles, drag-and-drop `.nip` files, and OS file association |
-| Games | Built-in installed-game detection for Steam and Epic, with a searchable game library |
+| Search | Full-text search, views for all, changed and active settings, source and value filters, and filter presets |
+| Editing | Inline value editors, bit editor, favorites, setting descriptions, copy to clipboard, and a review of unsaved changes |
+| Profiles | Create, duplicate, compare, pin, import and export profiles, reusable presets, drag-and-drop `.nip` files, and OS file association |
+| Backups | All profiles are backed up before an import, restore or delete, with **Undo** right after |
+| Games | Lists running 3D apps and installed games |
 | Updates | Built-in updater with Release and Prerelease channels |
 | Window handling | Saved window placement is validated against your current monitors and recovered automatically (7.3.2+) |
 | Quality of life | Command palette, keyboard shortcuts, single-instance import forwarding, crash logs, high-DPI support |
@@ -57,17 +58,17 @@ The goals are:
 
 ## Screenshots
 
-**Onyx Theme | Modern Density | Top Toolbar**
+**Onyx Theme | Modern Density**
 
 ![Main window with the Onyx theme](docs/images/main-onyx.png)
 
-**Midnight Theme | Classic Density | Top Toolbar**
+**Midnight Theme | Compact Density**
 
 ![Main window with the Midnight theme](docs/images/main-midnight.png)
 
-**Vanta Theme | Compact Density | Side Rail**
+**Clean White Theme | Classic Density**
 
-![Main window with the Vanta theme and side rail](docs/images/main-rail.png)
+![Main window with the Clean White theme](docs/images/main-white.png)
 
 ---
 
@@ -90,7 +91,7 @@ replacement for the NVIDIA Control Panel.
 3. Run `NVPI-R.exe` and accept the elevation prompt.
 
 The app is portable by default. To update, close the app and extract a newer release over the same folder,
-or use the built-in updater (`About > Check for updates`).
+or use the built-in updater (`About > Check Now`).
 
 ### Settings and portable mode
 
@@ -109,17 +110,17 @@ Deleting `settings.xml` resets the interface to defaults. It does not touch your
 
 ## Quick start
 
-1. Pick a profile from the profile drop-down, or select **GLOBAL DRIVER PROFILE** to edit the base profile.
+1. Pick a profile from the profile picker, or select **GLOBAL DRIVER PROFILE** to edit the base profile.
 2. Search for a setting with the search box or **Ctrl+F**.
 3. Change the value. Modified rows are highlighted.
 4. Press **Apply Changes** (or **Ctrl+S**) to write the profile to the driver database.
-5. Use **New** to create a profile and **Add application** to associate an executable with it.
+5. To set up a new game, choose **Profile > New profile**, then press **Add** next to **Applications** and pick its executable.
 
 Changes are written to the NVIDIA driver database, not to a game's configuration files. Restarting the game
 is usually enough for new settings to take effect.
 
 > Hidden driver settings can affect stability, anti-cheat behaviour and image quality. Change one thing at a
-> time and use **Discard** if a change causes problems.
+> time, and reset the setting or use **Profile > Restore defaults** if it causes problems.
 
 ---
 
@@ -127,27 +128,35 @@ is usually enough for new settings to take effect.
 
 ### Search and filtering
 
-- Full-text search across setting names, descriptions and values.
+- Full-text search across setting names, descriptions, values and setting IDs.
+- **All**, **Changed by you** and **Active** switch between every setting, your own changes, and everything set by you,
+  NVIDIA or the global profile.
 - Source filters for **Common (CSN)**, **Driver API**, **Driver Constants**, **Reference** and **Predefined Scan**.
-- Value-source filters, modified-only mode, and options to merge duplicate values from different sources.
+- Value-source filters, and options to merge duplicate values from different sources.
 - Advanced filters for showing active settings from disabled sources, or taking names and descriptions from them.
-- Filter presets for a curated view or for showing everything.
-- **Search modified profiles** to find profiles with customised settings.
+- Filter presets: **Essentials** for common settings only, **Everything** for all of them.
 
 ### Profiles and games
 
-- **New**, **Delete**, **Copy** and **Export** profiles; import from `.nip` files with merge or replace modes.
+- The profile picker has a search box, tabs for all, modified and your own profiles, and a star to pin profiles to the top.
+- The **Profile** menu creates, duplicates, compares, restores and deletes profiles, copies settings from one to another,
+  and applies presets you saved.
+- **Import** and **Export** use `.nip` files, with merge or replace modes.
 - Drag and drop `.nip` files onto the window, or open them directly from Explorer.
-- **Games** opens the installed-game browser. Steam and Epic installations are detected automatically, and
-  game executables can be added to the selected profile or to the common application list.
-- **Reload** re-reads profiles from the driver; **Discard** drops unsaved edits.
-- Favourite settings with the star column so they stay within reach.
+- **Games** lists running 3D apps and installed games from Steam, Epic, Xbox, GOG, EA, Ubisoft and elsewhere.
+- **Active 3D Apps** in the Add Application dialog adds a running game to the profile.
+- **Reload** re-reads profiles from the driver. **Review** shows unsaved edits with their old and new values, and
+  **Discard** drops them.
+- All profiles are backed up before an import, restore or delete, and **Undo** brings them back. The last 20 backups are
+  kept in the `backups` folder next to `settings.xml`.
+- Mark favorite settings with the star column so they stay within reach.
 
 ### Editing tools
 
 - Inline searchable drop-downs and text editors depending on the setting type.
 - **Bit Editor** for flag values, with named bits and a live raw value.
-- Setting descriptions on hover, setting IDs on request, and double-click a setting name to copy its ID.
+- A details panel with the description, raw value, NVIDIA default and setting ID of the selected setting.
+- Double-click a setting name to copy its ID.
 - Per-setting resets and a profile-wide **Restore defaults** action.
 
 ### Appearance
@@ -155,7 +164,7 @@ is usually enough for new settings to take effect.
 - Six themes: Onyx, Midnight, Vanta, Ember, Slate and Clean White.
 - Display density: Modern, Compact or Classic.
 - Text rendering: Modern (Segoe UI Variable) or Classic.
-- Toolbar layout: top bar or side rail; optional status bar.
+- Optional status bar.
 - Window backdrop: Mica, Mica Variant, Acrylic, Glass or Disabled (depends on Windows version and GPU).
 
 The appearance menu is available from the title bar.
@@ -178,7 +187,7 @@ stable builds or **Prerelease** for early builds. Update checks can be disabled 
 | `Ctrl+Alt+D` | Toggle developer mode |
 | `Esc` | Clear the current filter |
 | `Double-click a setting name` | Copy the setting ID |
-| `Enter` in the modified-profiles box | Open the highlighted profile |
+| `Enter` in the profile picker | Open the highlighted profile |
 
 ---
 

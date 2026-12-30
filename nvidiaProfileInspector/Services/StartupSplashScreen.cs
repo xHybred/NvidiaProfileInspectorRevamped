@@ -45,6 +45,8 @@ namespace nvidiaProfileInspector.Services
 
         public void Close()
         {
+            _readyEvent.Wait(TimeSpan.FromSeconds(2));
+
             var dispatcher = _dispatcher;
             if (dispatcher == null || dispatcher.HasShutdownStarted)
                 return;
@@ -76,8 +78,6 @@ namespace nvidiaProfileInspector.Services
             };
             thread.SetApartmentState(ApartmentState.STA);
             thread.Start();
-
-            _readyEvent.Wait(TimeSpan.FromSeconds(2));
         }
 
         private void RunSplashThread()

@@ -17,45 +17,6 @@ namespace nvidiaProfileInspector.Common
             return "0x" + qword.ToString("X16");
         }
 
-        public static uint ParseDwordByInputSafe(string input)
-        {
-            if (string.IsNullOrWhiteSpace(input)) return 0;
-
-            if (input.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
-            {
-                int blankPos = input.IndexOf(' ');
-                int parseLen = blankPos > 2 ? blankPos - 2 : input.Length - 2;
-
-                if (uint.TryParse(input.Substring(2, parseLen), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out uint result))
-                    return result;
-            }
-            else
-            {
-                if (uint.TryParse(input, out uint result))
-                    return result;
-            }
-
-            return 0;
-        }
-
-        public static string ParseToRawValue(string input)
-        {
-            if (string.IsNullOrEmpty(input)) return input;
-
-            if (input.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
-            {
-                int blankPos = input.IndexOf(' ');
-                return (blankPos == -1) ? input : input.Substring(0, blankPos);
-            }
-
-            if (uint.TryParse(input, out uint numericValue))
-            {
-                return "0x" + numericValue.ToString("X8");
-            }
-
-            return input;
-        }
-
         public static ulong ParseQwordSettingValue(SettingMeta meta, string text)
         {
             return TryParseQwordSettingValue(meta, text, out var result) ? result : 0;

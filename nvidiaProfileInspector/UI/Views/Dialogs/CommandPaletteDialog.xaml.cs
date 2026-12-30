@@ -55,7 +55,12 @@ namespace nvidiaProfileInspector.UI.Views.Dialogs
             AddAction("Discard changes", "Discard unsaved changes to the current profile", "discard revert reset undo", () => _viewModel.RefreshCurrentProfileCommand.Execute(null));
             AddAction("Export profiles...", "Export profiles to a file", "export backup nip save file", () => _viewModel.RequestExport());
             AddAction("Import profiles...", "Import profiles from a file", "import restore nip open file", () => _viewModel.RequestImport());
-            AddAction("Installed games...", "Browse installed games and open their profiles", "games installed steam epic library browse play", () => _viewModel.ShowInstalledGamesCommand.Execute(null));
+            AddAction("Games...", "Open the profile of a running or installed game", "games running installed steam epic library browse play", () => _viewModel.ShowInstalledGamesCommand.Execute(null));
+            AddAction("Duplicate profile...", "Create a profile with the same settings", "duplicate copy clone profile", () => _viewModel.DuplicateProfileCommand.Execute(null));
+            AddAction("Copy settings", "Copy the settings you changed in this profile", "copy settings clipboard", () => _viewModel.CopySettingsCommand.Execute(null));
+            AddAction("Paste settings", "Add copied settings to this profile as unsaved changes", "paste settings clipboard", () => _viewModel.PasteSettingsCommand.Execute(null));
+            AddAction("Save as preset...", "Save the settings you changed in this profile", "preset save", () => _viewModel.SavePresetCommand.Execute(null));
+            AddAction("Compare profiles...", "See which settings differ between two profiles", "compare difference profiles", () => _viewModel.CompareProfileCommand.Execute(null));
             AddAction("New profile...", "Create a new driver profile", "new create profile", () => _viewModel.CreateProfileCommand.Execute(null));
             if (_viewModel.SelectedSetting != null)
                 AddAction("Open Bit Editor", "Edit the selected setting as bits", "bit editor flags hex", () => _viewModel.OpenBitEditorCommand.Execute(null));

@@ -15,6 +15,7 @@ namespace nvidiaProfileInspector
     using System.Reflection;
     using System.Text;
     using System.Threading;
+    using System.Threading.Tasks;
     using System.Windows;
     using System.Windows.Controls.Primitives;
     using System.Windows.Interop;
@@ -28,20 +29,36 @@ namespace nvidiaProfileInspector
         private static AppBootstrapper _bootstrapper;
         private static string _logFilePath;
         private StartupSplashScreen _startupSplashScreen;
+        private readonly StartupOptions _startupOptions;
+        private readonly Task<AppBootstrapper> _bootstrapperTask;
         private const string SingleInstanceMutexName = "nvidiaProfileInspector";
         internal const string ImportFilesMessagePrefix = "ImportNipFiles:";
         internal const string LegacyProfilesImportedMessage = "ProfilesImported";
 
         public static AppBootstrapper Bootstrapper => _bootstrapper;
 
+        public App()
+        {
+            _startupOptions = ParseStartupOptions(Environment.GetCommandLineArgs().Skip(1));
+
+            // The services take about as long as the app resources and the splash screen, so both load at once.
+            if (_startupOptions.RequiresSingleInstanceMutex && TryAcquireSingleInstanceMutex())
+                _bootstrapperTask = Task.Run(() => HasCompatibleDriver(_startupOptions) ? CreateBootstrapper() : null);
+
+            // Command line imports and exports write to the driver at once, so only the full app reads ahead.
+            _bootstrapperTask?.ContinueWith(
+                task => task.Result?.Resolve<DrsSettingsService>().PreloadProfiles(),
+                TaskContinuationOptions.OnlyOnRanToCompletion);
+        }
+
         private bool HasArgument(IEnumerable<string> args, string name)
         {
             return args.Any(_ => string.Equals(_, name, StringComparison.InvariantCultureIgnoreCase));
         }
 
-        protected override async void OnStartup(StartupEventArgs e)
+        protected override void OnStartup(StartupEventArgs e)
         {
-            var startupOptions = ParseStartupOptions(e.Args);
+            var startupOptions = _startupOptions;
 
             RegisterUnhandledExceptionHandlers();
             base.OnStartup(e);
@@ -52,7 +69,7 @@ namespace nvidiaProfileInspector
                 return;
             }
 
-            if (!TryAcquireSingleInstanceMutex())
+            if (!_mutexOwned)
             {
                 ActivateRunningInstance();
                 Shutdown();
@@ -71,8 +88,6 @@ namespace nvidiaProfileInspector
             }
 
             ShowStartupSplashScreen();
-            //await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle); // Ensure UI is responsive
-            //await System.Threading.Tasks.Task.Delay(15000); // Allow splash screen to be visible for a moment
             if (!EnsureCompatibleDriver(startupOptions))
                 return;
 
@@ -142,16 +157,19 @@ namespace nvidiaProfileInspector
 
         private bool EnsureCompatibleDriver(StartupOptions startupOptions)
         {
-            if (startupOptions.UseMockDriver)
-                return true;
-
-            if (NvapiDrsWrapper.Instance.NvAPI_Initialize != null && NvapiDrsWrapper.Instance.SYS_GetDriverAndBranchVersion != null)
+            if (HasCompatibleDriver(startupOptions))
                 return true;
 
             CloseStartupSplashScreen();
             MessageBoxViewModel.Show("No compatible NVIDIA Driver was detected on your system. Your NVIDIA GPU might be disabled.", "NVPI Revamped", MessageBoxButton.OK, MessageBoxImage.Error);
             Shutdown();
             return false;
+        }
+
+        private static bool HasCompatibleDriver(StartupOptions startupOptions)
+        {
+            return startupOptions.UseMockDriver
+                || NvapiDrsWrapper.Instance.NvAPI_Initialize != null && NvapiDrsWrapper.Instance.SYS_GetDriverAndBranchVersion != null;
         }
 
         private void ShowStartupSplashScreen()
@@ -167,13 +185,14 @@ namespace nvidiaProfileInspector
 
         private void RunFullApplication(StartupOptions startupOptions)
         {
-            RunCommonStartupTasks();
-            InitializeBootstrapper();
-            PrewarmPopupCreateWindow();
+            if (!startupOptions.UseMockDriver)
+                Task.Run(RunCommonStartupTasks);
 
-            // Load saved theme using ThemeManager
-            var themeManager = _bootstrapper.Resolve<ThemeManager>();
-            themeManager.LoadSavedTheme();
+            PrewarmPopupCreateWindow();
+            InitializeBootstrapper();
+
+            // Creating the theme manager applies the saved theme.
+            _bootstrapper.Resolve<ThemeManager>();
 
             // Defer MainWindow creation to ensure resources are loaded
             Dispatcher.BeginInvoke(new Action(() =>
@@ -200,7 +219,7 @@ namespace nvidiaProfileInspector
             dummyPopup.IsOpen = false;
         }
 
-        private void RunCommonStartupTasks()
+        private static void RunCommonStartupTasks()
         {
             try
             {
@@ -217,8 +236,14 @@ namespace nvidiaProfileInspector
 
         private void InitializeBootstrapper()
         {
-            _bootstrapper = new AppBootstrapper();
-            _bootstrapper.Initialize();
+            _bootstrapper = _bootstrapperTask?.GetAwaiter().GetResult() ?? CreateBootstrapper();
+        }
+
+        private static AppBootstrapper CreateBootstrapper()
+        {
+            var bootstrapper = new AppBootstrapper();
+            bootstrapper.Initialize();
+            return bootstrapper;
         }
 
         private void ExportCustomizedProfiles()
@@ -383,67 +408,50 @@ namespace nvidiaProfileInspector
             return report;
         }
 
-        private void NotifyRunningInstanceAboutImportedProfiles()
+        private static IEnumerable<IntPtr> GetOtherInstanceWindows()
         {
-            var current = Process.GetCurrentProcess();
-            var processName = current.ProcessName.Replace(".vshost", string.Empty);
-            var messageHelper = new MessageHelper();
-
-            foreach (var process in Process.GetProcessesByName(processName))
+            using (var current = Process.GetCurrentProcess())
             {
-                if (process.Id == current.Id || process.MainWindowHandle == IntPtr.Zero)
-                    continue;
-
-                messageHelper.sendWindowsStringMessage((int)process.MainWindowHandle, 0, LegacyProfilesImportedMessage);
+                foreach (var process in Process.GetProcessesByName(current.ProcessName))
+                {
+                    if (process.Id != current.Id && process.MainWindowHandle != IntPtr.Zero)
+                        yield return process.MainWindowHandle;
+                }
             }
         }
 
-        private bool TryForwardImportFilesToRunningInstance(IEnumerable<string> filePaths, ProfileImportMode? forcedMode, bool bringToFront)
+        private static void NotifyRunningInstanceAboutImportedProfiles()
         {
-            var files = filePaths?.ToArray() ?? Array.Empty<string>();
-            if (files.Length == 0)
+            foreach (var window in GetOtherInstanceWindows())
+                new MessageHelper().sendWindowsStringMessage((int)window, 0, LegacyProfilesImportedMessage);
+        }
+
+        private static bool TryForwardImportFilesToRunningInstance(string[] files, ProfileImportMode? forcedMode, bool bringToFront)
+        {
+            var window = GetOtherInstanceWindows().FirstOrDefault();
+            if (window == IntPtr.Zero)
                 return false;
 
-            var current = Process.GetCurrentProcess();
-            var processName = current.ProcessName.Replace(".vshost", string.Empty);
             var messageHelper = new MessageHelper();
-            var payload = BuildImportFilesMessage(files, forcedMode);
+            messageHelper.sendWindowsStringMessage((int)window, 0, BuildImportFilesMessage(files, forcedMode));
+            if (bringToFront)
+                messageHelper.bringAppToFront((int)window);
 
-            foreach (var process in Process.GetProcessesByName(processName))
-            {
-                if (process.Id == current.Id || process.MainWindowHandle == IntPtr.Zero)
-                    continue;
-
-                messageHelper.sendWindowsStringMessage((int)process.MainWindowHandle, 0, payload);
-                if (bringToFront)
-                    messageHelper.bringAppToFront((int)process.MainWindowHandle);
-
-                return true;
-            }
-
-            return false;
+            return true;
         }
 
-        private void ActivateRunningInstance()
+        private static void ActivateRunningInstance()
         {
-            var current = Process.GetCurrentProcess();
-            var processName = current.ProcessName.Replace(".vshost", string.Empty);
-            var messageHelper = new MessageHelper();
-
-            foreach (var process in Process.GetProcessesByName(processName))
+            var window = GetOtherInstanceWindows().FirstOrDefault();
+            if (window == IntPtr.Zero)
             {
-                if (process.Id == current.Id || process.MainWindowHandle == IntPtr.Zero)
-                    continue;
-
-                // The existing instance may be running with its window outside every monitor.
-                // Move it back on screen, otherwise this launch silently does nothing visible.
-                WindowPlacementHelper.EnsureHandleOnScreen(process.MainWindowHandle);
-
-                messageHelper.bringAppToFront((int)process.MainWindowHandle);
+                MessageBoxViewModel.Show("NVPI Revamped is already running.", "Info", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
 
-            MessageBoxViewModel.Show("NVPI Revamped is already running.", "Info", MessageBoxButton.OK, MessageBoxImage.Information);
+            // The window may be outside every monitor, where bringing it to the front shows nothing.
+            WindowPlacementHelper.EnsureHandleOnScreen(window);
+            new MessageHelper().bringAppToFront((int)window);
         }
 
         internal static string BuildImportFilesMessage(IEnumerable<string> filePaths, ProfileImportMode? forcedMode)

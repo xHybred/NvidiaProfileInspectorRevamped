@@ -12,13 +12,15 @@
     Title="NVPI Revamped"
     Width="1360"
     Height="750"
-    MinWidth="{Binding WindowMinWidth}"
+    MinWidth="900"
     MinHeight="450"
     d:DataContext="{x:Static vm:DesignTimeData.MainViewModel}"
     Background="Transparent"
+    Activated="Window_Activated"
     Closing="Window_Closing"
     Cursor="Hand"
     Loaded="Window_Loaded"
+    SizeChanged="Window_SizeChanged"
     Style="{StaticResource DarkWindowStyle}"
     WindowStartupLocation="CenterScreen"
     mc:Ignorable="d">
@@ -99,32 +101,14 @@
     <Grid x:Name="MainGrid">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
-            <!--  Header/Title  -->
-            <RowDefinition Height="Auto" />
-            <!--  Command Bar  -->
-            <RowDefinition Height="Auto" />
-            <!--  Status/Applications  -->
             <RowDefinition Height="*" />
-            <!--  Settings List  -->
-            <RowDefinition Height="Auto" />
-            <!--  Description  -->
-            <RowDefinition Height="Auto" />
-            <!--  Footer/Progress  -->
         </Grid.RowDefinitions>
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="Auto" />
-            <!--  Toolbar rail  -->
-            <ColumnDefinition Width="*" />
-            <!--  Content  -->
-        </Grid.ColumnDefinitions>
 
         <!--  Header / Title Bar  -->
         <controls:TitleBar
             x:Name="AppTitleBar"
             Title=""
             Grid.Row="0"
-            Grid.Column="0"
-            Grid.ColumnSpan="2"
             Background="{DynamicResource TitleBarBackdropBrush}"
             Cursor=""
             TitleFontSize="16"
@@ -802,112 +786,6 @@
                                         FontSize="10"
                                         FontWeight="Bold"
                                         Foreground="{DynamicResource TextSecondaryBrush}"
-                                        Text="TOOLBAR" />
-                                    <Button
-                                        Margin="0,1"
-                                        Padding="6,5"
-                                        HorizontalContentAlignment="Stretch"
-                                        Background="Transparent"
-                                        BorderThickness="0"
-                                        Command="{Binding SetToolbarOrientationCommand}"
-                                        CommandParameter="Top"
-                                        Cursor="Hand">
-                                        <Button.Template>
-                                            <ControlTemplate TargetType="Button">
-                                                <Border
-                                                    x:Name="bd"
-                                                    Padding="{TemplateBinding Padding}"
-                                                    Background="{TemplateBinding Background}"
-                                                    CornerRadius="4">
-                                                    <ContentPresenter HorizontalAlignment="Stretch" />
-                                                </Border>
-                                                <ControlTemplate.Triggers>
-                                                    <Trigger Property="IsMouseOver" Value="True">
-                                                        <Setter TargetName="bd" Property="Background" Value="{DynamicResource Layer3BackgroundBrush}" />
-                                                    </Trigger>
-                                                </ControlTemplate.Triggers>
-                                            </ControlTemplate>
-                                        </Button.Template>
-                                        <StackPanel Orientation="Horizontal">
-                                            <Border
-                                                Width="14"
-                                                Height="14"
-                                                Margin="0,0,6,0"
-                                                VerticalAlignment="Center"
-                                                Background="Transparent"
-                                                BorderBrush="{DynamicResource TextSecondaryBrush}"
-                                                BorderThickness="1.5"
-                                                CornerRadius="7">
-                                                <Ellipse
-                                                    Width="8"
-                                                    Height="8"
-                                                    Fill="{DynamicResource NvidiaGreenBrush}"
-                                                    Visibility="{Binding IsTopMode, Converter={StaticResource BoolToVisibilityConverter}}" />
-                                            </Border>
-                                            <TextBlock
-                                                VerticalAlignment="Center"
-                                                FontSize="12"
-                                                Foreground="{DynamicResource TextPrimaryBrush}"
-                                                Text="Top bar" />
-                                        </StackPanel>
-                                    </Button>
-                                    <Button
-                                        Margin="0,1"
-                                        Padding="6,5"
-                                        HorizontalContentAlignment="Stretch"
-                                        Background="Transparent"
-                                        BorderThickness="0"
-                                        Command="{Binding SetToolbarOrientationCommand}"
-                                        CommandParameter="Rail"
-                                        Cursor="Hand">
-                                        <Button.Template>
-                                            <ControlTemplate TargetType="Button">
-                                                <Border
-                                                    x:Name="bd"
-                                                    Padding="{TemplateBinding Padding}"
-                                                    Background="{TemplateBinding Background}"
-                                                    CornerRadius="4">
-                                                    <ContentPresenter HorizontalAlignment="Stretch" />
-                                                </Border>
-                                                <ControlTemplate.Triggers>
-                                                    <Trigger Property="IsMouseOver" Value="True">
-                                                        <Setter TargetName="bd" Property="Background" Value="{DynamicResource Layer3BackgroundBrush}" />
-                                                    </Trigger>
-                                                </ControlTemplate.Triggers>
-                                            </ControlTemplate>
-                                        </Button.Template>
-                                        <StackPanel Orientation="Horizontal">
-                                            <Border
-                                                Width="14"
-                                                Height="14"
-                                                Margin="0,0,6,0"
-                                                VerticalAlignment="Center"
-                                                Background="Transparent"
-                                                BorderBrush="{DynamicResource TextSecondaryBrush}"
-                                                BorderThickness="1.5"
-                                                CornerRadius="7">
-                                                <Ellipse
-                                                    Width="8"
-                                                    Height="8"
-                                                    Fill="{DynamicResource NvidiaGreenBrush}"
-                                                    Visibility="{Binding IsRailMode, Converter={StaticResource BoolToVisibilityConverter}}" />
-                                            </Border>
-                                            <TextBlock
-                                                VerticalAlignment="Center"
-                                                FontSize="12"
-                                                Foreground="{DynamicResource TextPrimaryBrush}"
-                                                Text="Side rail" />
-                                        </StackPanel>
-                                    </Button>
-                                    <Border
-                                        Height="1"
-                                        Margin="6,6"
-                                        Background="{DynamicResource ControlBorderBrush}" />
-                                    <TextBlock
-                                        Margin="6,4,6,4"
-                                        FontSize="10"
-                                        FontWeight="Bold"
-                                        Foreground="{DynamicResource TextSecondaryBrush}"
                                         Text="STATUS BAR" />
                                     <Button
                                         Margin="0,1"
@@ -1342,166 +1220,7 @@
             </controls:TitleBar.RightContent>
         </controls:TitleBar>
 
-        <!--  Toolbar rail (rail toolbar mode)  -->
-        <Border
-            Grid.Row="1"
-            Grid.RowSpan="5"
-            Grid.Column="0"
-            Width="52"
-            Padding="8,8"
-            Background="{DynamicResource Layer2BackgroundBrush}"
-            BorderBrush="{DynamicResource ControlBorderBrush}"
-            BorderThickness="0,0,1,0"
-            Visibility="{Binding IsRailMode, Converter={StaticResource BoolToVisibilityConverter}}">
-            <StackPanel Orientation="Vertical">
-                <Button
-                    Margin="0,0,0,3"
-                    Command="{Binding RestoreProfileCommand}"
-                    Style="{StaticResource RailButtonStyle}"
-                    ToolTip="Restore profile to NVIDIA default settings">
-                    <Path
-                        Width="14"
-                        Height="14"
-                        Data="{DynamicResource IconNvidia}"
-                        Fill="{DynamicResource TextSecondaryBrush}"
-                        Stretch="Uniform" />
-                </Button>
-                <Button
-                    Margin="0,0,0,3"
-                    Command="{Binding CreateProfileCommand}"
-                    Style="{StaticResource RailButtonStyle}"
-                    ToolTip="Create a new profile">
-                    <Path
-                        Width="14"
-                        Height="14"
-                        Data="{DynamicResource IconAdd}"
-                        Fill="{DynamicResource TextSecondaryBrush}"
-                        Stretch="Uniform" />
-                </Button>
-                <Button
-                    Margin="0,0,0,3"
-                    Command="{Binding DeleteProfileCommand}"
-                    Style="{StaticResource RailButtonStyle}"
-                    ToolTip="Delete the current profile">
-                    <Path
-                        Width="14"
-                        Height="14"
-                        Data="{DynamicResource IconDelete}"
-                        Fill="{DynamicResource TextSecondaryBrush}"
-                        Stretch="Uniform" />
-                </Button>
-                <Button
-                    Margin="0,0,0,3"
-                    Command="{Binding CopySettingsCommand}"
-                    Style="{StaticResource RailButtonStyle}"
-                    ToolTip="Copy settings to clipboard">
-                    <Path
-                        Width="14"
-                        Height="14"
-                        Data="{DynamicResource IconCopy}"
-                        Fill="{DynamicResource TextSecondaryBrush}"
-                        Stretch="Uniform" />
-                </Button>
-                <Button
-                    Margin="0,0,0,3"
-                    Command="{Binding OpenBitEditorCommand}"
-                    Style="{StaticResource RailButtonStyle}"
-                    ToolTip="Open the Bit Value Editor">
-                    <Path
-                        Width="14"
-                        Height="14"
-                        Data="{DynamicResource IconBitEditor}"
-                        Fill="{DynamicResource TextSecondaryBrush}"
-                        Stretch="Uniform" />
-                </Button>
-                <Border
-                    Height="1"
-                    Margin="4,2,4,6"
-                    Background="{DynamicResource ControlBorderBrush}" />
-                <Button
-                    Margin="0,0,0,3"
-                    Command="{Binding ShowExportDialogCommand}"
-                    Style="{StaticResource RailButtonStyle}"
-                    ToolTip="Export profiles to file">
-                    <Path
-                        Width="14"
-                        Height="14"
-                        Data="{DynamicResource IconExport}"
-                        Fill="{DynamicResource TextSecondaryBrush}"
-                        Stretch="Uniform" />
-                </Button>
-                <Button
-                    Margin="0,0,0,3"
-                    Command="{Binding ShowImportDialogCommand}"
-                    Style="{StaticResource RailButtonStyle}"
-                    ToolTip="Import profiles from file">
-                    <Path
-                        Width="14"
-                        Height="14"
-                        Data="{DynamicResource IconImport}"
-                        Fill="{DynamicResource TextSecondaryBrush}"
-                        Stretch="Uniform" />
-                </Button>
-                <Button
-                    Margin="0,0,0,3"
-                    Command="{Binding ShowInstalledGamesCommand}"
-                    Style="{StaticResource RailButtonStyle}"
-                    ToolTip="Browse installed games">
-                    <Path
-                        Width="14"
-                        Height="14"
-                        Data="{DynamicResource IconGame}"
-                        Fill="{DynamicResource TextSecondaryBrush}"
-                        Stretch="Uniform" />
-                </Button>
-                <Border
-                    Height="1"
-                    Margin="4,2,4,6"
-                    Background="{DynamicResource ControlBorderBrush}" />
-                <Button
-                    Margin="0,0,0,3"
-                    Command="{Binding RefreshCommand}"
-                    Style="{StaticResource RailButtonStyle}"
-                    ToolTip="Reload all profiles from the driver">
-                    <Path
-                        Width="14"
-                        Height="14"
-                        Data="{DynamicResource IconRefresh}"
-                        Fill="{DynamicResource TextSecondaryBrush}"
-                        Stretch="Uniform" />
-                </Button>
-                <Button
-                    Margin="0,0,0,3"
-                    Command="{Binding RefreshCurrentProfileCommand}"
-                    Style="{StaticResource RailButtonStyle}"
-                    ToolTip="Discard unsaved changes to the current profile">
-                    <Path
-                        Width="14"
-                        Height="14"
-                        Data="{DynamicResource IconRestore}"
-                        Fill="{DynamicResource TextSecondaryBrush}"
-                        Stretch="Uniform" />
-                </Button>
-                <Button
-                    Margin="0,6,0,0"
-                    Command="{Binding ApplyCommand}"
-                    Style="{StaticResource RailButtonStyle}"
-                    ToolTip="Apply all changes and save (Ctrl+S)">
-                    <Path
-                        Width="14"
-                        Height="14"
-                        Data="{DynamicResource IconApply}"
-                        Fill="{DynamicResource NvidiaGreenBrush}"
-                        Stretch="Uniform" />
-                </Button>
-            </StackPanel>
-        </Border>
-
-        <Border
-            Grid.Row="1"
-            Grid.RowSpan="5"
-            Grid.Column="1"
-            Background="{DynamicResource Layer1BackgroundBrush}">
+        <Border Grid.Row="1" Background="{DynamicResource Layer1BackgroundBrush}">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
@@ -1511,115 +1230,394 @@
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
-                <!--  Command Bar (top toolbar mode)  -->
+                <!--  Profile row  -->
                 <Border
                     Grid.Row="0"
-                    Padding="12,6"
+                    Padding="16,8"
                     Background="{DynamicResource Layer2BackgroundBrush}"
                     BorderBrush="{DynamicResource ControlBorderBrush}"
-                    BorderThickness="0,0,0,1"
-                    Visibility="{Binding IsTopMode, Converter={StaticResource BoolToVisibilityConverter}}">
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
-
-                        <StackPanel
-                            Grid.Column="0"
-                            Cursor=""
-                            Orientation="Horizontal">
-                            <controls:ActionBarButton
-                                Command="{Binding RestoreProfileCommand}"
-                                IconFill="{DynamicResource TextSecondaryBrush}"
-                                IconPath="{DynamicResource IconNvidia}"
-                                Text="Defaults"
-                                ToolTip="Restore profile to NVIDIA default settings" />
-
-                            <controls:ActionBarButton
-                                Command="{Binding CreateProfileCommand}"
-                                Cursor="Hand"
-                                IconFill="{DynamicResource TextSecondaryBrush}"
-                                IconPath="{DynamicResource IconAdd}"
-                                Text="New"
-                                ToolTip="Create a new profile" />
-
-                            <Separator Style="{StaticResource ToolBarSeparatorStyle}" />
-
-                            <controls:ActionBarButton
-                                Command="{Binding DeleteProfileCommand}"
-                                IconFill="{DynamicResource TextSecondaryBrush}"
-                                IconPath="{DynamicResource IconDelete}"
-                                Text="Delete"
-                                ToolTip="Delete the current profile" />
-
-                            <controls:ActionBarButton
-                                Command="{Binding CopySettingsCommand}"
-                                IconFill="{DynamicResource TextSecondaryBrush}"
-                                IconPath="{DynamicResource IconCopy}"
-                                Text="Copy"
-                                ToolTip="Copy settings to clipboard" />
-
-                            <controls:ActionBarButton
-                                Command="{Binding OpenBitEditorCommand}"
-                                IconFill="{DynamicResource TextSecondaryBrush}"
-                                IconPath="{DynamicResource IconBitEditor}"
-                                Text="Bit Editor"
-                                ToolTip="Open the Bit Value Editor" />
-
-                            <Separator Style="{StaticResource ToolBarSeparatorStyle}" />
-
-                            <controls:ActionBarButton
-                                x:Name="ExportButton"
-                                Click="ExportButton_Click"
-                                IconFill="{DynamicResource TextSecondaryBrush}"
-                                IconPath="{DynamicResource IconExport}"
-                                Text="Export"
-                                ToolTip="Export profiles to file" />
-
+                    BorderThickness="0,0,0,1">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                             <controls:ActionBarButton
                                 x:Name="ImportButton"
                                 Click="ImportButton_Click"
                                 IconFill="{DynamicResource TextSecondaryBrush}"
                                 IconPath="{DynamicResource IconImport}"
                                 Text="Import"
-                                ToolTip="Import profiles from file" />
-
+                                ToolTip="Import profiles from a file" />
                             <controls:ActionBarButton
-                                Command="{Binding ShowInstalledGamesCommand}"
+                                x:Name="ExportButton"
+                                Click="ExportButton_Click"
                                 IconFill="{DynamicResource TextSecondaryBrush}"
-                                IconPath="{DynamicResource IconGame}"
-                                Text="Games"
-                                ToolTip="Browse installed games" />
+                                IconPath="{DynamicResource IconExport}"
+                                Text="Export"
+                                ToolTip="Export profiles to a file" />
+                            <controls:ActionBarButton
+                                Command="{Binding RefreshCommand}"
+                                IconFill="{DynamicResource TextSecondaryBrush}"
+                                IconPath="{DynamicResource IconRefresh}"
+                                Text="Reload"
+                                ToolTip="Read all profiles from the driver again (Ctrl+R)" />
                         </StackPanel>
-
-                                                
-
-                        <StackPanel Grid.Column="1" Margin="16,0" VerticalAlignment="Center" Orientation="Horizontal">
-                            <!--  Result count  -->
-                            <TextBlock
-                                Grid.Column="1"
-                                Margin="0,0,6,0"
-                                VerticalAlignment="Center"
-                                FontSize="11"
-                                Foreground="{DynamicResource TextSecondaryBrush}"
-                                Text="{Binding ResultsCountText}"
-                                ToolTip="Visible settings out of total for this profile" />
-                            <!--  Source Filter Flyout  -->
-                            <Grid Margin="0,0,6,0">
+                        <Grid HorizontalAlignment="Left">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" MaxWidth="220" />
+                            </Grid.ColumnDefinitions>
+                            <Grid MinWidth="180" Width="{Binding ProfilePickerWidth}" Margin="0,0,8,0">
                                 <Button
-                                    x:Name="FilterSourceButton"
-                                    Command="{Binding ToggleFilterMenuCommand}"
-                                    Style="{StaticResource FilterSourceButtonStyle}"
-                                    ToolTip="Filter setting and value sources">
-                                    <Path
-                                        Width="16"
-                                        Height="16"
-                                        Data="{DynamicResource IconFilter}"
-                                        Fill="{DynamicResource TextSecondaryBrush}"
-                                        Stretch="Uniform" />
+                                    x:Name="ProfilePickerButton"
+                                    Height="36"
+                                    Padding="12,0"
+                                    HorizontalContentAlignment="Stretch"
+                                    Command="{Binding ToggleProfilePickerCommand}"
+                                    PreviewKeyDown="ProfilePickerButton_PreviewKeyDown"
+                                    Style="{StaticResource DarkButtonStyle}"
+                                    ToolTip="Choose a profile">
+                                    <DockPanel>
+                                        <Path DockPanel.Dock="Right" VerticalAlignment="Center" Data="M0,0 L4,4 L8,0 Z" Fill="{DynamicResource TextSecondaryBrush}" />
+                                        <Image Width="18" Height="18" Margin="0,0,10,0" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality" Source="{Binding CurrentProfileItem, Converter={StaticResource ProfileNameToIconConverter}}" />
+                                        <TextBlock Margin="0,0,40,0" VerticalAlignment="Center" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="{Binding CurrentProfileLabel}" TextTrimming="CharacterEllipsis" />
+                                    </DockPanel>
                                 </Button>
+                                <Button
+                                    Width="28"
+                                    Height="28"
+                                    Margin="0,0,30,0"
+                                    Padding="0"
+                                    HorizontalAlignment="Right"
+                                    Command="{Binding TogglePinnedCommand}"
+                                    Style="{StaticResource HeaderIconButtonStyle}"
+                                    ToolTip="Keep this profile at the top of the list">
+                                    <Path Width="14" Height="14" Data="{StaticResource IconStar}" Fill="{Binding IsCurrentProfilePinned, Converter={StaticResource FavoriteToBrushConverter}}" Stretch="Uniform" />
+                                </Button>
+                                <Popup
+                                    x:Name="ProfilePickerPopup"
+                                    AllowsTransparency="True"
+                                    HorizontalOffset="-8"
+                                    IsOpen="{Binding IsProfilePickerOpen, Mode=TwoWay}"
+                                    Opened="ProfilePickerPopup_Opened"
+                                    Placement="Bottom"
+                                    PlacementTarget="{Binding ElementName=ProfilePickerButton}"
+                                    PreviewKeyDown="ProfilePickerPopup_PreviewKeyDown"
+                                    StaysOpen="False"
+                                    VerticalOffset="4">
+                                    <Border
+                                        Width="430"
+                                        Margin="8,0,8,16"
+                                        Padding="8"
+                                        Background="{DynamicResource Layer2BackgroundBrush}"
+                                        BorderBrush="{DynamicResource ControlBorderBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="8">
+                                        <Border.Effect>
+                                        <DropShadowEffect BlurRadius="16" Direction="270" Opacity="0.25" ShadowDepth="4" />
+                                    </Border.Effect>
+                                        <StackPanel>
+                                            <controls:SearchableTextBox
+                                                x:Name="ProfileSearchBox"
+                                                Height="36"
+                                                Placeholder="Search profiles"
+                                                Text="{Binding ProfileSearchText, UpdateSourceTrigger=PropertyChanged}" />
+                                            <Border Margin="0,8" Style="{StaticResource SegmentedPanelStyle}">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <RadioButton
+                                    Content="All"
+                                    GroupName="ProfileTab"
+                                    IsChecked="{Binding ProfileTab, Converter={StaticResource StringEqualsConverter}, ConverterParameter=All}"
+                                    Style="{StaticResource SegmentButtonStyle}" />
+                                                    <RadioButton
+                                    Content="Modified"
+                                    GroupName="ProfileTab"
+                                    IsChecked="{Binding ProfileTab, Converter={StaticResource StringEqualsConverter}, ConverterParameter=Modified}"
+                                    Style="{StaticResource SegmentButtonStyle}" />
+                                                    <RadioButton
+                                    Content="Mine"
+                                    GroupName="ProfileTab"
+                                    IsChecked="{Binding ProfileTab, Converter={StaticResource StringEqualsConverter}, ConverterParameter=Mine}"
+                                    Style="{StaticResource SegmentButtonStyle}" />
+                                                </StackPanel>
+                                            </Border>
+                                            <ListBox
+                                                x:Name="ProfilePickerList"
+                                                Height="420"
+                                                Background="Transparent"
+                                                BorderThickness="0"
+                                                Focusable="False"
+                                                ItemsSource="{Binding ProfilePickerItems}"
+                                                PreviewMouseLeftButtonUp="ProfilePickerList_PreviewMouseLeftButtonUp"
+                                                ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                                Style="{StaticResource DarkListBoxStyle}"
+                                                VirtualizingPanel.ScrollUnit="Pixel"
+                                                VirtualizingPanel.VirtualizationMode="Recycling">
+                                                <ListBox.ItemContainerStyle>
+                                                    <Style TargetType="ListBoxItem">
+                                                        <Setter Property="Focusable" Value="False" />
+                                                        <Setter Property="Template">
+                                                            <Setter.Value>
+                                                                <ControlTemplate TargetType="ListBoxItem">
+                                                                    <Border x:Name="border" Background="Transparent" CornerRadius="4">
+                                                                        <ContentPresenter />
+                                                                    </Border>
+                                                                    <ControlTemplate.Triggers>
+                                                                        <DataTrigger Binding="{Binding IsGroupHeader}" Value="False">
+                                                                            <Setter Property="Cursor" Value="Hand" />
+                                                                        </DataTrigger>
+                                                                        <MultiDataTrigger>
+                                                                            <MultiDataTrigger.Conditions>
+                                                                                <Condition Binding="{Binding IsGroupHeader}" Value="False" />
+                                                                                <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True" />
+                                                                            </MultiDataTrigger.Conditions>
+                                                                            <Setter TargetName="border" Property="Background" Value="{DynamicResource HoverOverlayBrush}" />
+                                                                        </MultiDataTrigger>
+                                                                        <Trigger Property="IsSelected" Value="True">
+                                                                            <Setter TargetName="border" Property="Background" Value="{DynamicResource Layer3BackgroundBrush}" />
+                                                                        </Trigger>
+                                                                    </ControlTemplate.Triggers>
+                                                                </ControlTemplate>
+                                                            </Setter.Value>
+                                                        </Setter>
+                                                    </Style>
+                                                </ListBox.ItemContainerStyle>
+                                                <ListBox.Resources>
+                                                    <DataTemplate DataType="{x:Type vm:ProfilePickerHeader}">
+                                                        <TextBlock Margin="8,10,8,4" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Text="{Binding Title}" />
+                                                    </DataTemplate>
+                                                    <DataTemplate DataType="{x:Type vm:ProfilePickerRow}">
+                                                        <DockPanel Height="32" Margin="8,0,4,0">
+                                                            <Image Width="14" Height="14" Margin="0,0,10,0" VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality" Source="{Binding Item, Converter={StaticResource ProfileNameToIconConverter}}" />
+                                                            <Button
+                                                                x:Name="PinButton"
+                                                                Width="24"
+                                                                Height="24"
+                                                                Padding="0"
+                                                                Command="{Binding DataContext.TogglePinnedCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                                                                CommandParameter="{Binding Name}"
+                                                                DockPanel.Dock="Right"
+                                                                Focusable="False"
+                                                                Opacity="0"
+                                                                Style="{StaticResource HeaderIconButtonStyle}"
+                                                                ToolTip="Keep this profile at the top of the list">
+                                                                <Path Width="13" Height="13" Data="{StaticResource IconStar}" Fill="{Binding IsPinned, Converter={StaticResource FavoriteToBrushConverter}}" Stretch="Uniform" />
+                                                            </Button>
+                                                            <TextBlock Margin="8,0,4,0" VerticalAlignment="Center" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Text="{Binding Label}" />
+                                                            <TextBlock x:Name="NameText" VerticalAlignment="Center" FontSize="13" Foreground="{DynamicResource TextPrimaryBrush}" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                                        </DockPanel>
+                                                        <DataTemplate.Triggers>
+                                                            <DataTrigger Binding="{Binding IsPinned}" Value="True">
+                                                                <Setter TargetName="PinButton" Property="Opacity" Value="1" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                                                                <Setter TargetName="PinButton" Property="Opacity" Value="1" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding IsCurrent}" Value="True">
+                                                                <Setter TargetName="NameText" Property="FontWeight" Value="SemiBold" />
+                                                            </DataTrigger>
+                                                        </DataTemplate.Triggers>
+                                                    </DataTemplate>
+                                                </ListBox.Resources>
+                                            </ListBox>
+                                            <TextBlock
+                                                Margin="0,-400,0,380"
+                                                HorizontalAlignment="Center"
+                                                FontSize="12"
+                                                Foreground="{DynamicResource TextSecondaryBrush}"
+                                                Text="No profiles found"
+                                                Visibility="{Binding IsProfilePickerEmpty, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                        </StackPanel>
+                                    </Border>
+                                </Popup>
+                            </Grid>
+
+                            <Button x:Name="ProfileMenuButton" Grid.Column="1" Click="ProfileMenuButton_Click" ToolTip="Create, copy, compare or delete profiles">
+                                <Button.Style>
+                                    <Style BasedOn="{StaticResource TopBarButtonStyle}" TargetType="Button">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding ContextMenu.IsOpen, RelativeSource={RelativeSource Self}}" Value="True">
+                                                <Setter Property="Background" Value="{DynamicResource Layer3BackgroundBrush}" />
+                                                <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderHoverBrush}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                                <Button.ContextMenu>
+                                    <ContextMenu x:Name="ProfileMenu" Opened="ProfileMenu_Opened">
+                                <MenuItem Header="New profile" Command="{Binding CreateProfileCommand}">
+                                    <MenuItem.Icon>
+                                        <Path Width="14" Height="14" Data="{StaticResource IconAdd}" Fill="{DynamicResource TextSecondaryBrush}" Stretch="Uniform" />
+                                    </MenuItem.Icon>
+                                </MenuItem>
+                                <MenuItem Header="Duplicate" Command="{Binding DuplicateProfileCommand}">
+                                    <MenuItem.Icon>
+                                        <Path Width="14" Height="14" Data="{StaticResource IconCopy}" Fill="{DynamicResource TextSecondaryBrush}" Stretch="Uniform" />
+                                    </MenuItem.Icon>
+                                </MenuItem>
+                                <Separator />
+                                <MenuItem Header="Copy settings" Command="{Binding CopySettingsCommand}">
+                                    <MenuItem.Icon>
+                                        <Path Width="14" Height="14" Data="{StaticResource IconCopy}" Fill="{DynamicResource TextSecondaryBrush}" Stretch="Uniform" />
+                                    </MenuItem.Icon>
+                                </MenuItem>
+                                <MenuItem Header="Paste settings into this profile" Command="{Binding PasteSettingsCommand}">
+                                    <MenuItem.Icon>
+                                        <Path Width="14" Height="14" Data="{StaticResource IconImport}" Fill="{DynamicResource TextSecondaryBrush}" Stretch="Uniform" />
+                                    </MenuItem.Icon>
+                                </MenuItem>
+                                <MenuItem Header="Apply preset" x:Name="PresetMenu">
+                                    <MenuItem.Icon>
+                                        <Path Width="14" Height="14" Data="{StaticResource IconStar}" Fill="{DynamicResource TextSecondaryBrush}" Stretch="Uniform" />
+                                    </MenuItem.Icon>
+                                </MenuItem>
+                                <MenuItem Header="Compare with" x:Name="CompareMenu">
+                                    <MenuItem.Icon>
+                                        <Path Width="14" Height="14" Data="{StaticResource IconFilter}" Fill="{DynamicResource TextSecondaryBrush}" Stretch="Uniform" />
+                                    </MenuItem.Icon>
+                                </MenuItem>
+                                <Separator />
+                                <MenuItem Header="Restore defaults" Command="{Binding RestoreProfileCommand}">
+                                    <MenuItem.Icon>
+                                        <Path Width="14" Height="14" Data="{StaticResource IconRestore}" Fill="{DynamicResource TextSecondaryBrush}" Stretch="Uniform" />
+                                    </MenuItem.Icon>
+                                </MenuItem>
+                                <MenuItem Header="Delete profile" Command="{Binding DeleteProfileCommand}">
+                                    <MenuItem.Icon>
+                                        <Path Width="14" Height="14" Data="{StaticResource IconDelete}" Fill="{DynamicResource ErrorBrush}" Stretch="Uniform" />
+                                    </MenuItem.Icon>
+                                </MenuItem>
+                                    </ContextMenu>
+                                </Button.ContextMenu>
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center" Data="{DynamicResource IconEdit}" Fill="{DynamicResource TextSecondaryBrush}" Stretch="Uniform" />
+                                    <TextBlock VerticalAlignment="Center" Text="Profile" />
+                                    <Path Margin="8,0,0,0" VerticalAlignment="Center" Data="M0,0 L4,4 L8,0 Z" Fill="{DynamicResource TextSecondaryBrush}" />
+                                </StackPanel>
+                            </Button>
+                            <Button Grid.Column="2" Command="{Binding ShowInstalledGamesCommand}" Style="{StaticResource TopBarButtonStyle}" ToolTip="Running and installed games">
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center" Data="{DynamicResource IconGame}" Fill="{DynamicResource TextSecondaryBrush}" Stretch="Uniform" />
+                                    <TextBlock VerticalAlignment="Center" Text="Games" />
+                                </StackPanel>
+                            </Button>
+                            <Button Grid.Column="3" Click="RunningGameButton_Click" Style="{StaticResource TopBarButtonStyle}" ToolTip="{Binding RunningGame.OpenToolTip}" Visibility="{Binding HasRunningGame, Converter={StaticResource BoolToVisibilityConverter}}">
+                                <DockPanel>
+                                    <Ellipse Width="8" Height="8" Margin="0,0,8,0" VerticalAlignment="Center" Fill="{DynamicResource NvidiaGreenBrush}" />
+                                    <TextBlock VerticalAlignment="Center" Text="{Binding RunningGame.ExeName, StringFormat='Running: {0}'}" TextTrimming="CharacterEllipsis" />
+                                </DockPanel>
+                            </Button>
+                        </Grid>
+                    </DockPanel>
+                </Border>
+
+                <!--  Search and filter row  -->
+                <DockPanel Grid.Row="1" Margin="16,8">
+                    <Button
+                        Margin="8,0,0,0"
+                        Command="{Binding ShowDetailsCommand}"
+                        DockPanel.Dock="Right"
+                        Style="{StaticResource HeaderIconButtonStyle}"
+                        ToolTip="Show details of the selected setting"
+                        Visibility="{Binding CanShowDetailsPanel, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <Path Width="16" Height="16" Margin="0" VerticalAlignment="Center" Data="{DynamicResource IconInfo}" Fill="{DynamicResource TextSecondaryBrush}" Stretch="Uniform" />
+                    </Button>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Visibility="{Binding ShowApplicationsArea, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <TextBlock Margin="8,0" VerticalAlignment="Center" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Text="Applications" />
+                        <ItemsControl VerticalAlignment="Center" Focusable="False" ItemsSource="{Binding VisibleApplications}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Orientation="Horizontal" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Click="RemoveApplication_Click" Style="{StaticResource ApplicationChipStyle}" Tag="{Binding}" ToolTip="{Binding KeyDisplay}" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <Button
+                            x:Name="MoreApplicationsButton"
+                            Height="24"
+                            Margin="0,0,8,0"
+                            Command="{Binding ToggleApplicationsPopupCommand}"
+                            Content="{Binding HiddenApplicationsCount}"
+                            ContentStringFormat="+{0} more"
+                            Style="{StaticResource FlatRowButtonStyle}"
+                            ToolTip="Show all applications of this profile"
+                            Visibility="{Binding HasHiddenApplications, Converter={StaticResource BoolToVisibilityConverter}}" />
+                        <Button Margin="0" Click="AddApplication_Click" Content="Add" Style="{StaticResource AddApplicationButtonStyle}" ToolTip="Add an application to this profile" />
+                        <Popup
+                            AllowsTransparency="True"
+                            HorizontalOffset="-8"
+                            IsOpen="{Binding IsApplicationsPopupOpen, Mode=TwoWay}"
+                            Placement="Bottom"
+                            PlacementTarget="{Binding ElementName=MoreApplicationsButton}"
+                            StaysOpen="False"
+                            VerticalOffset="4">
+                            <Border Margin="8,0,8,16" Padding="8" Background="{DynamicResource Layer2BackgroundBrush}" BorderBrush="{DynamicResource ControlBorderBrush}" BorderThickness="1" CornerRadius="8">
+                                <Border.Effect>
+                                        <DropShadowEffect BlurRadius="16" Direction="270" Opacity="0.25" ShadowDepth="4" />
+                                    </Border.Effect>
+                                <ScrollViewer MaxWidth="460" MaxHeight="360" VerticalScrollBarVisibility="Auto">
+                                    <ItemsControl Focusable="False" ItemsSource="{Binding Applications}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <WrapPanel />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Button Click="RemoveApplication_Click" Style="{StaticResource ApplicationChipStyle}" Tag="{Binding}" ToolTip="{Binding KeyDisplay}" />
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+                            </Border>
+                        </Popup>
+                    </StackPanel>
+                    <Grid HorizontalAlignment="Left">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <controls:SearchableTextBox
+                            x:Name="FilterTextBox"
+                            Width="{Binding ProfilePickerWidth}"
+                            Height="36"
+                            Margin="0,0,8,0"
+                            Placeholder="Search names, descriptions and values"
+                            Text="{Binding FilterText, UpdateSourceTrigger=PropertyChanged}"
+                            ToolTip="Search settings (Ctrl+F)" />
+                        <Border Grid.Column="1" Margin="0,0,8,0" Style="{StaticResource SegmentedPanelStyle}">
+                            <StackPanel Orientation="Horizontal">
+                                <RadioButton
+                                    Content="All"
+                                    GroupName="SettingsView"
+                                    IsChecked="{Binding SettingsView, Converter={StaticResource StringEqualsConverter}, ConverterParameter=All}"
+                                    Style="{StaticResource SegmentButtonStyle}" />
+                                <RadioButton
+                                    Content="Changed by you"
+                                    GroupName="SettingsView"
+                                    IsChecked="{Binding SettingsView, Converter={StaticResource StringEqualsConverter}, ConverterParameter=Changed}"
+                                    Style="{StaticResource SegmentButtonStyle}" />
+                                <RadioButton
+                                    Content="Active"
+                                    GroupName="SettingsView"
+                                    IsChecked="{Binding SettingsView, Converter={StaticResource StringEqualsConverter}, ConverterParameter=Active}"
+                                    ToolTip="Settings changed by you, NVIDIA or the global profile"
+                                    Style="{StaticResource SegmentButtonStyle}" />
+                            </StackPanel>
+                        </Border>
+                        <Button x:Name="FilterSourceButton" Grid.Column="2" Command="{Binding ToggleFilterMenuCommand}" Style="{StaticResource TopBarButtonStyle}" ToolTip="Choose which settings and values are listed">
+                            <StackPanel Orientation="Horizontal">
+                                <Path Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center" Data="{DynamicResource IconFilter}" Fill="{DynamicResource TextSecondaryBrush}" Stretch="Uniform" />
+                                <TextBlock VerticalAlignment="Center" Text="Filters" />
+                            </StackPanel>
+                        </Button>
+                        <TextBlock Grid.Column="3" Margin="12,0,0,0" VerticalAlignment="Center" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Text="{Binding ResultsCountText}" ToolTip="Settings listed out of all settings in this profile" />
                                 <Popup
                                     x:Name="FilterPopup"
                                     AllowsTransparency="True"
@@ -1918,23 +1916,34 @@
                                                 IsChecked="{Binding AppendAppListToCommonNames}"
                                                 IsEnabled="{Binding IsScanAvailable}"
                                                 Style="{StaticResource FilterFlyoutCheckBoxStyle}"
-                                                ToolTip="When folding scan values into common values, append the (GameA, GameB) app list to the friendly name. Off keeps dropdowns clean.">
+                                                ToolTip="Show which games use each value.">
                                                 <TextBlock
                                                     VerticalAlignment="Center"
                                                     FontSize="11"
                                                     Foreground="{DynamicResource TextSecondaryBrush}"
-                                                    Text="Append app list to common value names"
+                                                    Text="Add games to value names"
+                                                    TextWrapping="Wrap" />
+                                            </CheckBox>
+                                            <CheckBox
+                                                IsChecked="{Binding ShowHexColumn}"
+                                                Style="{StaticResource FilterFlyoutCheckBoxStyle}"
+                                                ToolTip="Show the raw value of each setting at the end of its row.">
+                                                <TextBlock
+                                                    VerticalAlignment="Center"
+                                                    FontSize="11"
+                                                    Foreground="{DynamicResource TextSecondaryBrush}"
+                                                    Text="Show raw value column"
                                                     TextWrapping="Wrap" />
                                             </CheckBox>
                                             <CheckBox
                                                 IsChecked="{Binding AddRawValueToCommon}"
                                                 Style="{StaticResource FilterFlyoutCheckBoxStyle}"
-                                                ToolTip="Prefix the raw value to common (CSN) value names, the way the other sources already show it.">
+                                                ToolTip="Show the raw value in front of each value name.">
                                                 <TextBlock
                                                     VerticalAlignment="Center"
                                                     FontSize="11"
                                                     Foreground="{DynamicResource TextSecondaryBrush}"
-                                                    Text="Add raw value to common values"
+                                                    Text="Add raw value to value names"
                                                     TextWrapping="Wrap" />
                                             </CheckBox>
                                             </StackPanel>
@@ -1965,314 +1974,28 @@
                                         </StackPanel>
                                     </Border>
                                 </Popup>
-                            </Grid>
-                            <!--  Modified Only Toggle  -->
-                            <ToggleButton
-                                Margin="0,0,6,0"
-                                IsChecked="{Binding ModifiedOnly}"
-                                Style="{StaticResource ModifiedOnlyToggleStyle}"
-                                ToolTip="Show active or modified settings only" />
-                            <Separator Style="{StaticResource ToolBarSeparatorStyle}" />
-                            <Button
-                                                                            x:Name="GlobalProfileButton"
-                                                                            Margin="12,0,0,0"
-                                                                            Command="{Binding NavigateToGlobalCommand}"
-                                                                            Style="{StaticResource HeaderIconButtonStyle}"
-                                                                            ToolTip="Navigate to Global Profile">
-                                                                            <Path
-                                                                                Width="18"
-                                                                                Height="18"
-                                                                                Data="{DynamicResource IconGlobe}"
-                                                                                Fill="{DynamicResource AccentBrush}"
-                                                                                Stretch="Uniform" />
-                                                                        </Button>
-                        </StackPanel>
-
-<StackPanel Grid.Column="2" Orientation="Horizontal">
-                            <controls:ActionBarButton
-                                Command="{Binding RefreshCommand}"
-                                IconFill="{DynamicResource TextSecondaryBrush}"
-                                IconPath="{DynamicResource IconRefresh}"
-                                Text="Reload"
-                                ToolTip="Reload all profiles from the driver" />
-
-                            <controls:ActionBarButton
-                                Command="{Binding RefreshCurrentProfileCommand}"
-                                IconPath="{DynamicResource IconRestore}"
-                                Text="Discard"
-                                ToolTip="Discard unsaved changes to the current profile">
-                                <controls:ActionBarButton.Style>
-                                    <Style BasedOn="{StaticResource {x:Type controls:ActionBarButton}}" TargetType="controls:ActionBarButton">
-                                        <Setter Property="IconFill" Value="{DynamicResource TextSecondaryBrush}" />
-                                        <Setter Property="TextForeground" Value="{DynamicResource TextSecondaryBrush}" />
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding HasPendingChanges}" Value="True">
-                                                <Setter Property="IconFill" Value="{DynamicResource NvidiaGreenBrush}" />
-                                                <Setter Property="TextForeground" Value="{DynamicResource TextPrimaryBrush}" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </controls:ActionBarButton.Style>
-                            </controls:ActionBarButton>
-
-                            <Button
-                                Margin="4,0,0,0"
-                                Padding="20,8"
-                                VerticalAlignment="Center"
-                                Command="{Binding ApplyCommand}"
-                                Content="Apply Changes"
-                                Cursor="Hand"
-                                Style="{StaticResource AccentButtonStyle}"
-                                ToolTip="Apply all changes and save (Ctrl+S)" />
-                        </StackPanel>
                     </Grid>
-                </Border>
+                </DockPanel>
 
-                <!--  Applications Area with Badges (collapsible)  -->
-                <Border
-                    Grid.Row="1"
-                    Padding="16,6"
-                    Background="{DynamicResource Layer1BackgroundBrush}"
-                    BorderBrush="{DynamicResource ControlBorderBrush}"
-                    BorderThickness="0,0,0,1"
-                    Visibility="{Binding ShowApplicationsArea, Converter={StaticResource BoolToVisibilityConverter}}">
-                    <Grid>
-                        <Grid Visibility="{Binding IsApplicationsCollapsed, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Invert}">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
+                <Grid Grid.Row="2">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
 
-                        <StackPanel
-                            Grid.Row="1"
-                            Grid.Column="0"
-                            Orientation="Horizontal">
-                            <Button
-                                Click="AddApplication_Click"
-                                Content="Add Application"
-                                Style="{StaticResource AddApplicationButtonStyle}"
-                                ToolTip="Add a new application to this profile" />
-                            <Separator Margin="0,4,0,4" Style="{StaticResource ToolBarSeparatorStyle}" />
-                        </StackPanel>
-
-                        <Border
-                            Grid.Row="1"
-                            Grid.Column="1"
-                            Margin="12,0,0,0">
-                            <ItemsControl ItemsSource="{Binding Applications}">
-                                <ItemsControl.ItemsPanel>
-                                    <ItemsPanelTemplate>
-                                        <controls:CollapsibleWrapPanel
-                                            HasOverflow="{Binding ApplicationsHasOverflow, Mode=OneWayToSource}"
-                                            IsExpanded="{Binding ApplicationsExpanded}" />
-                                    </ItemsPanelTemplate>
-                                </ItemsControl.ItemsPanel>
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Button
-                                            Click="RemoveApplication_Click"
-                                            Style="{StaticResource ApplicationChipStyle}"
-                                            Tag="{Binding}"
-                                            ToolTip="{Binding KeyDisplay}" />
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </Border>
-
-                        <ToggleButton
-                            Grid.Row="1"
-                            Grid.Column="2"
-                            IsChecked="{Binding ApplicationsExpanded}"
-                            Style="{StaticResource ApplicationsExpandToggleStyle}"
-                            ToolTip="Show all applications / collapse to a single row"
-                            Visibility="{Binding ApplicationsHasOverflow, Converter={StaticResource BoolToVisibilityConverter}}" />
-                        <ToggleButton
-                            Grid.Row="1"
-                            Grid.Column="3"
-                            Margin="8,0,0,0"
-                            VerticalAlignment="Center"
-                            Cursor="Hand"
-                            IsChecked="{Binding IsApplicationsCollapsed}"
-                            ToolTip="Collapse applications area">
-                            <ToggleButton.Template>
-                                <ControlTemplate TargetType="ToggleButton">
-                                    <Border
-                                        Padding="6"
-                                        Background="Transparent"
-                                        CornerRadius="4">
-                                        <Path
-                                            Width="10"
-                                            Height="6"
-                                            Data="M0,0 L5,6 L10,0"
-                                            Stretch="Uniform"
-                                            Stroke="{DynamicResource TextSecondaryBrush}"
-                                            StrokeThickness="1.5"
-                                            RenderTransformOrigin="0.5,0.5">
-                                            <Path.RenderTransform>
-                                                <RotateTransform Angle="180" />
-                                            </Path.RenderTransform>
-                                        </Path>
-                                    </Border>
-                                </ControlTemplate>
-                            </ToggleButton.Template>
-                        </ToggleButton>
-                        </Grid>
-                        <ToggleButton
-                            HorizontalAlignment="Left"
-                            VerticalAlignment="Center"
-                            Cursor="Hand"
-                            IsChecked="{Binding IsApplicationsCollapsed}"
-                            ToolTip="Show applications for this profile"
-                            Visibility="{Binding IsApplicationsCollapsed, Converter={StaticResource BoolToVisibilityConverter}}">
-                            <ToggleButton.Template>
-                                <ControlTemplate TargetType="ToggleButton">
-                                    <Border
-                                        Padding="10,4"
-                                        Background="Transparent"
-                                        CornerRadius="12">
-                                        <StackPanel Orientation="Horizontal">
-                                            <Path
-                                                Width="10"
-                                                Height="6"
-                                                Margin="0,0,6,0"
-                                                VerticalAlignment="Center"
-                                                Data="M0,0 L5,6 L10,0"
-                                                Stretch="Uniform"
-                                                Stroke="{DynamicResource TextSecondaryBrush}"
-                                                StrokeThickness="1.5" />
-                                            <TextBlock
-                                                VerticalAlignment="Center"
-                                                FontSize="11"
-                                                Foreground="{DynamicResource TextSecondaryBrush}"
-                                                Text="{Binding ApplicationsCount, StringFormat='{}Show {0} applications'}" />
-                                        </StackPanel>
-                                    </Border>
-                                </ControlTemplate>
-                            </ToggleButton.Template>
-                        </ToggleButton>
-                    </Grid>
-                </Border>
-
-                <!--  Settings List Area  -->
-                <Grid Grid.Row="2" Margin="16,12,16,8">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                    </Grid.RowDefinitions>
-
-                    <!--  Search Row: settings + profile + modified (equal)  -->
-                    <Grid Grid.Row="0" Margin="0,0,0,8">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
-                        <controls:SearchableTextBox Grid.Column="0"
-                            x:Name="FilterTextBox"
-                            Height="36"
-                            MinWidth="160"
-                            Margin="0,0,8,0"
-                            Placeholder="Search settings..."
-                            Text="{Binding FilterText, UpdateSourceTrigger=PropertyChanged}"
-                            ToolTip="Search settings by name (Ctrl+F)" />
-                        <Grid Grid.Column="1" Margin="0,0,8,0" VerticalAlignment="Center">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <controls:SearchableComboBox Grid.Column="1"
-                                x:Name="ProfileCombo"
-                                Height="36"
-                                Margin="0,0,0,0"
-                                IsEditable="False"
-                                ShowSelectionIcon="True"
-                                IsSynchronizedWithCurrentItem="False"
-                                ItemsSource="{Binding ProfileNames}"
-                                MaxDropDownHeight="500"
-                                Placeholder="Search profiles..."
-                                SelectedValue="{Binding CurrentProfile}"
-                                SelectedValuePath="ProfileName"
-                                SyncSelectedItemToText="True">
-                                <controls:SearchableComboBox.ItemTemplate>
-                                    <DataTemplate DataType="{x:Type vm:ProfileListItem}">
-                                        <Grid ToolTip="{Binding ProfileTypeLabel}">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="Auto" />
-                                                <ColumnDefinition Width="*" />
-                                            </Grid.ColumnDefinitions>
-                                            <Image
-                                                Width="14"
-                                                Height="14"
-                                                Margin="0,0,6,0"
-                                                VerticalAlignment="Center"
-                                                RenderOptions.BitmapScalingMode="HighQuality"
-                                                Source="{Binding Converter={StaticResource ProfileNameToIconConverter}}"
-                                                Stretch="Uniform" />
-                                            <TextBlock
-                                                Grid.Column="1"
-                                                VerticalAlignment="Center"
-                                                Text="{Binding ProfileName}" />
-                                        </Grid>
-                                    </DataTemplate>
-                                </controls:SearchableComboBox.ItemTemplate>
-                            </controls:SearchableComboBox>
-                        </Grid>
-                        <controls:SearchableComboBox Grid.Column="2"
-                                                Height="36"
-    MinWidth="220"
-    x:Name="ModifiedProfilesCombo"
-                                                ShowSelectionIcon="True"
-                                                Margin="0,0,0,0"
-                                                ItemsSource="{Binding ModifiedProfiles}"
-                                                MaxDropDownHeight="500"
-                                                Placeholder="Search modified profiles..."
-                                                PreviewKeyDown="ModifiedProfilesCombo_PreviewKeyDown"
-                                                SelectionChanged="ModifiedProfilesCombo_SelectionChanged"
-                                                SyncSelectedItemToText="True"
-                                                ToolTip="View Modified Profiles">
-                                                <controls:SearchableComboBox.ItemTemplate>
-                                                    <DataTemplate DataType="{x:Type vm:ModifiedProfileItem}">
-                                                        <Grid ToolTip="{Binding ProfileTypeLabel}">
-                                                            <Grid.ColumnDefinitions>
-                                                                <ColumnDefinition Width="Auto" />
-                                                                <ColumnDefinition Width="*" />
-                                                            </Grid.ColumnDefinitions>
-                                                            <Image
-                                                                Width="14"
-                                                                Height="14"
-                                                                Margin="0,0,6,0"
-                                                                VerticalAlignment="Center"
-                                                                RenderOptions.BitmapScalingMode="HighQuality"
-                                                                Source="{Binding Converter={StaticResource ProfileNameToIconConverter}}"
-                                                                Stretch="Uniform" />
-                                                            <TextBlock
-                                                                Grid.Column="1"
-                                                                VerticalAlignment="Center"
-                                                                Text="{Binding ProfileName}" />
-                                                        </Grid>
-                                                    </DataTemplate>
-                                                </controls:SearchableComboBox.ItemTemplate>
-                                            </controls:SearchableComboBox>
-                    </Grid>
-
-                    <!--  Settings ListView  -->
-                    <Grid Grid.Row="1">
+                    <!--  Settings list  -->
+                    <Grid Margin="8,0,8,8">
                         <ListBox
                             x:Name="SettingsListView"
                             FontFamily="{DynamicResource SettingsFontFamily}"
                             behaviors:GridViewColumnResizeBehavior.EnableStarSizing="True"
-                            behaviors:GridViewColumnResizeBehavior.HexColumnWidth="120"
-                            behaviors:GridViewColumnResizeBehavior.SettingColumnMinWidth="240"
-                            behaviors:GridViewColumnResizeBehavior.SettingColumnStarWidth="1"
-                            behaviors:GridViewColumnResizeBehavior.ValueColumnMinWidth="240"
+                            behaviors:GridViewColumnResizeBehavior.HexColumnWidth="{Binding HexColumnWidth}"
+                            behaviors:GridViewColumnResizeBehavior.SettingColumnMinWidth="200"
+                            behaviors:GridViewColumnResizeBehavior.SettingColumnStarWidth="1.25"
+                            behaviors:GridViewColumnResizeBehavior.ValueColumnMinWidth="180"
                             behaviors:GridViewColumnResizeBehavior.ValueColumnStarWidth="1"
                             behaviors:ScrollIntoViewForListView.Enable="{Binding ScrollIntoViewEnabled}"
+                            ContextMenuOpening="SettingsListView_ContextMenuOpening"
                             ItemsSource="{Binding GroupedSettingsView}"
                             SelectedItem="{Binding SelectedSetting}"
                             ScrollViewer.CanContentScroll="True"
@@ -2282,6 +2005,47 @@
                             VirtualizingPanel.ScrollUnit="Pixel"
                             VirtualizingPanel.VirtualizationMode="Recycling"
                             Style="{StaticResource SettingsListBoxStyle}">
+                        <ListBox.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="{Binding FavoriteSelectedText}" Command="{Binding ToggleFavoriteCommand}" CommandParameter="{Binding SelectedSetting}">
+                                    <MenuItem.Icon>
+                                        <Path Width="14" Height="14" Data="{StaticResource IconStar}" Fill="{DynamicResource TextSecondaryBrush}" Stretch="Uniform" />
+                                    </MenuItem.Icon>
+                                </MenuItem>
+                                <MenuItem Header="Open Bit Editor" Command="{Binding OpenBitEditorCommand}" IsEnabled="{Binding Details.CanEditBits, FallbackValue=False}">
+                                    <MenuItem.Icon>
+                                        <Path Width="14" Height="14" Data="{StaticResource IconBitEditor}" Fill="{DynamicResource TextSecondaryBrush}" Stretch="Uniform" />
+                                    </MenuItem.Icon>
+                                </MenuItem>
+                                <Separator />
+                                <MenuItem Header="Copy name" Command="{Binding CopyTextCommand}" CommandParameter="Name">
+                                    <MenuItem.Icon>
+                                        <Path Width="14" Height="14" Data="{StaticResource IconCopy}" Fill="{DynamicResource TextSecondaryBrush}" Stretch="Uniform" />
+                                    </MenuItem.Icon>
+                                </MenuItem>
+                                <MenuItem Header="Copy value" Command="{Binding CopyTextCommand}" CommandParameter="Value">
+                                    <MenuItem.Icon>
+                                        <Path Width="14" Height="14" Data="{StaticResource IconCopy}" Fill="{DynamicResource TextSecondaryBrush}" Stretch="Uniform" />
+                                    </MenuItem.Icon>
+                                </MenuItem>
+                                <MenuItem Header="Copy setting ID" Command="{Binding CopyTextCommand}" CommandParameter="Id">
+                                    <MenuItem.Icon>
+                                        <Path Width="14" Height="14" Data="{StaticResource IconCopy}" Fill="{DynamicResource TextSecondaryBrush}" Stretch="Uniform" />
+                                    </MenuItem.Icon>
+                                </MenuItem>
+                                <Separator />
+                                <MenuItem Header="Use global value" Command="{Binding UseGlobalValueCommand}" IsEnabled="{Binding CanUseGlobalValue}" Visibility="{Binding IsGlobalProfile, Converter={StaticResource BoolToVisibilityConverter}, ConverterParameter=Invert}">
+                                    <MenuItem.Icon>
+                                        <Path Width="14" Height="14" Data="{StaticResource IconGlobe}" Fill="{DynamicResource TextSecondaryBrush}" Stretch="Uniform" />
+                                    </MenuItem.Icon>
+                                </MenuItem>
+                                <MenuItem Header="{Binding ResetSelectedText}" Command="{Binding ResetValueCommand}" CommandParameter="{Binding SelectedSetting}" IsEnabled="{Binding CanResetSelected}">
+                                    <MenuItem.Icon>
+                                        <Path Width="14" Height="14" Data="{StaticResource IconRestore}" Fill="{DynamicResource TextSecondaryBrush}" Stretch="Uniform" />
+                                    </MenuItem.Icon>
+                                </MenuItem>
+                            </ContextMenu>
+                        </ListBox.ContextMenu>
                         <ListBox.ItemContainerStyle>
                             <Style BasedOn="{StaticResource SettingsListBoxItemStyle}" TargetType="ListBoxItem">
                                 <Setter Property="BorderThickness" Value="2,0,0,0" />
@@ -2344,7 +2108,7 @@
                                                         Margin="8,0,0,0"
                                                         VerticalAlignment="Center"
                                                         DockPanel.Dock="Right"
-                                                        Fill="{DynamicResource NvidiaGreenBrush}"
+                                                        Fill="{DynamicResource UserAccentBrush}"
                                                         ToolTip="Contains unsaved changes"
                                                         Visibility="{Binding HasModifiedChanges, Converter={StaticResource BoolToVisibilityConverter}}" />
                                                     <StackPanel Orientation="Horizontal">
@@ -2352,13 +2116,13 @@
                                                             FontSize="12"
                                                             FontWeight="Bold"
                                                             Foreground="{DynamicResource NvidiaGreenBrush}"
-                                                            Text="{Binding Name}" />
+                                                            Text="{Binding Title}" />
                                                         <TextBlock
                                                             Margin="8,0,0,0"
                                                             VerticalAlignment="Center"
                                                             FontSize="11"
                                                             Foreground="{DynamicResource TextSecondaryBrush}"
-                                                            Text="{Binding Count, StringFormat='{}{0} settings'}" />
+                                                            Text="{Binding CountText}" />
                                                     </StackPanel>
                                                 </DockPanel>
                                             </Border>
@@ -2381,7 +2145,7 @@
                             <!--  Setting row (description on hover)  -->
                             <DataTemplate DataType="{x:Type vm:SettingItemViewModel}">
                                 <Grid
-                                    ToolTipService.IsEnabled="{Binding DataContext.ShowDescriptions, RelativeSource={RelativeSource AncestorType=Window}}"
+                                    ToolTipService.IsEnabled="{Binding DataContext.IsDetailsPanelVisible, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource InverseBoolConverter}}"
                                     ToolTipService.InitialShowDelay="200"
                                     ToolTipService.ShowDuration="20000">
                                     <Grid.ToolTip>
@@ -2395,24 +2159,24 @@
                                     </Grid.ToolTip>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="32" />
-                                        <ColumnDefinition Width="32" />
+                                        <ColumnDefinition Width="14" />
                                         <ColumnDefinition Width="{Binding RelativeSource={RelativeSource AncestorType=ListBox}, Path=(behaviors:GridViewColumnResizeBehavior.CalculatedSettingColumnWidth)}" />
                                         <ColumnDefinition Width="{Binding RelativeSource={RelativeSource AncestorType=ListBox}, Path=(behaviors:GridViewColumnResizeBehavior.CalculatedValueColumnWidth)}" />
+                                        <ColumnDefinition Width="80" />
                                         <ColumnDefinition Width="{Binding RelativeSource={RelativeSource AncestorType=ListBox}, Path=(behaviors:GridViewColumnResizeBehavior.HexColumnWidth)}" />
                                     </Grid.ColumnDefinitions>
-                                            <Path
-                                                x:Name="SettingStateIcon"
-                                                Grid.Column="0"
-                                                Width="14"
-                                                Height="14"
-                                                HorizontalAlignment="Center"
-                                                Data="{Binding State, Converter={StaticResource StateToIconConverter}, Mode=OneWay}"
-                                                Fill="{Binding State, Converter={StaticResource StateToSettingIconColorConverter}, Mode=OneWay}"
-                                                Stretch="Uniform"
-                                                ToolTip="{Binding State, Converter={StaticResource StateToTooltipConverter}, Mode=OneWay}" />
+                                            <Ellipse
+                                                Grid.Column="1"
+                                                Width="7"
+                                                Height="7"
+                                                HorizontalAlignment="Right"
+                                                VerticalAlignment="Center"
+                                                Fill="{DynamicResource UserAccentBrush}"
+                                                ToolTip="Not saved yet"
+                                                Visibility="{Binding IsModified, Converter={StaticResource BoolToVisibilityConverter}}" />
 
                                             <Button
-                                                Grid.Column="1"
+                                                Grid.Column="0"
                                                 Width="20"
                                                 Height="20"
                                                 Padding="0"
@@ -2422,7 +2186,7 @@
                                                 CommandParameter="{Binding}"
                                                 Cursor="Hand"
                                                 Style="{StaticResource IconButtonStyle}"
-                                                ToolTip="Toggle Favorite">
+                                                ToolTip="Add to or remove from favorites">
                                                 <Path
                                                     Width="14"
                                                     Height="14"
@@ -2436,8 +2200,9 @@
                                                 Grid.Column="2"
                                                 Margin="8,0"
                                                 VerticalAlignment="Center"
-                                                Foreground="{Binding State, Converter={StaticResource StateToSettingIconColorConverter}, Mode=OneWay}"
+                                                Foreground="{DynamicResource TextPrimaryBrush}"
                                                 Text="{Binding DisplayName, Mode=OneWay}"
+                                                TextTrimming="CharacterEllipsis"
                                                 ToolTip="{Binding SettingIdHex, Mode=OneWay}"
                                                 ToolTipService.IsEnabled="{Binding DataContext.IsDevMode, RelativeSource={RelativeSource AncestorType=Window}}">
                                                 <TextBlock.InputBindings>
@@ -2469,6 +2234,7 @@
                                             VerticalAlignment="Center"
                                             Foreground="{Binding State, Converter={StaticResource StateToColorConverter}, Mode=OneWay}"
                                             Text="{Binding SelectedValue, Mode=OneWay}"
+                                            TextTrimming="CharacterEllipsis"
                                             TextWrapping="NoWrap" />
                                         <Button
                                             x:Name="RestoreButton"
@@ -2492,23 +2258,30 @@
                                         </Button>
                                     </Grid>
 
+                                    <Grid
+                                        Grid.Column="4"
+                                        Width="54"
+                                        Margin="8,0,0,0"
+                                        HorizontalAlignment="Left"
+                                        VerticalAlignment="Center"
+                                        ToolTip="{Binding State, Converter={StaticResource StateToTooltipConverter}, Mode=OneWay}">
+                                        <Border Style="{StaticResource SourceTintStyle}" />
+                                        <TextBlock Style="{StaticResource SourceTextStyle}" />
+                                    </Grid>
+
                                             <TextBlock
                                                 x:Name="HexValueText"
-                                                Grid.Column="4"
+                                                Grid.Column="5"
                                                 Margin="8,0,0,0"
                                                 VerticalAlignment="Center"
                                                 FontFamily="Consolas"
                                                 Foreground="{Binding State, Converter={StaticResource StateToColorConverter}, Mode=OneWay}"
-                                                Text="{Binding ValueRaw, Mode=OneWay}"
+                                                Text="{Binding ShownValueRaw, Mode=OneWay}"
                                                 TextTrimming="CharacterEllipsis"
-                                                ToolTip="{Binding ValueRaw, Mode=OneWay}" />
+                                                ToolTip="{Binding ShownValueRaw, Mode=OneWay}" />
                                 </Grid>
                                 <DataTemplate.Triggers>
                                     <DataTrigger Binding="{Binding IsModified}" Value="True">
-                                        <Setter TargetName="SettingStateIcon" Property="Data" Value="{StaticResource IconUser}" />
-                                        <Setter TargetName="SettingStateIcon" Property="Fill" Value="{DynamicResource WarningBrush}" />
-                                        <Setter TargetName="SettingStateIcon" Property="ToolTip" Value="User-modified Setting" />
-                                        <Setter TargetName="SettingNameText" Property="Foreground" Value="{DynamicResource WarningBrush}" />
                                         <Setter TargetName="DisplayText" Property="Foreground" Value="{DynamicResource WarningBrush}" />
                                         <Setter TargetName="HexValueText" Property="Foreground" Value="{DynamicResource WarningBrush}" />
                                         <Setter TargetName="RestoreButton" Property="Visibility" Value="Visible" />
@@ -2572,13 +2345,111 @@
                                     Command="{Binding ClearFilterCommand}"
                                     Content="Clear search"
                                     Cursor="Hand"
-                                    Style="{StaticResource DarkButtonStyle}" />
+                                    Style="{StaticResource DarkButtonStyle}"
+                                    Visibility="{Binding FilterText, Converter={StaticResource StringNotEmptyToVisibilityConverter}}" />
                             </StackPanel>
                         </Border>
                     </Grid>
+
+                    <!--  Details of the selected setting  -->
+                    <Border
+                        Grid.Column="1"
+                        Width="330"
+                        BorderBrush="{DynamicResource ControlBorderBrush}"
+                        BorderThickness="1,0,0,0"
+                        Visibility="{Binding IsDetailsPanelVisible, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <Grid>
+                            <Button
+                                Margin="0,8,10,0"
+                                HorizontalAlignment="Right"
+                                VerticalAlignment="Top"
+                                Panel.ZIndex="1"
+                                Command="{Binding CloseDetailsCommand}"
+                                Style="{StaticResource HeaderIconButtonStyle}"
+                                ToolTip="Close details">
+                                <Path Width="10" Height="10" Data="{StaticResource IconClose}" Fill="{DynamicResource TextSecondaryBrush}" Stretch="Uniform" />
+                            </Button>
+                            <TextBlock
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                FontSize="12"
+                                Foreground="{DynamicResource TextSecondaryBrush}"
+                                Text="Select a setting to see its details"
+                                Visibility="{Binding Details, Converter={StaticResource NullToVisibilityConverter}, ConverterParameter=Invert}" />
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" Visibility="{Binding Details, Converter={StaticResource NullToVisibilityConverter}}">
+                                <StackPanel Margin="20,14,20,20" DataContext="{Binding Details}">
+                                <TextBlock Margin="0,0,32,12" FontSize="16" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="{Binding Name}" TextWrapping="Wrap" />
+                                <TextBlock Margin="0,0,0,14" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" LineHeight="19" Text="{Binding Description}" TextWrapping="Wrap" Visibility="{Binding Description, Converter={StaticResource StringNotEmptyToVisibilityConverter}}" />
+                                <Border Margin="0,0,0,16" Padding="12,10" Background="{DynamicResource WarningTintBrush}" CornerRadius="4" Visibility="{Binding Note, Converter={StaticResource StringNotEmptyToVisibilityConverter}}">
+                                    <TextBlock FontSize="12" Foreground="{DynamicResource TextPrimaryBrush}" LineHeight="19" Text="{Binding Note}" TextWrapping="Wrap" />
+                                </Border>
+                                <DockPanel Margin="0,0,0,10">
+                                    <TextBlock Style="{StaticResource DetailLabelStyle}" Text="Value" />
+                                    <TextBox Style="{StaticResource DetailValueStyle}" Text="{Binding Value, Mode=OneWay}" />
+                                </DockPanel>
+                                <DockPanel Margin="0,0,0,10" Visibility="{Binding ValueBeforeEdit, Converter={StaticResource StringNotEmptyToVisibilityConverter}}">
+                                    <TextBlock Style="{StaticResource DetailLabelStyle}" Text="Before edit" />
+                                    <TextBox Style="{StaticResource DetailValueStyle}" Text="{Binding ValueBeforeEdit, Mode=OneWay}" />
+                                </DockPanel>
+                                <DockPanel Margin="0,0,0,10" Visibility="{Binding GlobalValue, Converter={StaticResource StringNotEmptyToVisibilityConverter}}">
+                                    <TextBlock Style="{StaticResource DetailLabelStyle}" Text="Global profile" />
+                                    <TextBox Style="{StaticResource DetailValueStyle}" Text="{Binding GlobalValue, Mode=OneWay}" />
+                                </DockPanel>
+                                <DockPanel Margin="0,0,0,10" Visibility="{Binding NvidiaValue, Converter={StaticResource StringNotEmptyToVisibilityConverter}}">
+                                    <TextBlock Style="{StaticResource DetailLabelStyle}" Text="NVIDIA default" />
+                                    <TextBox Style="{StaticResource DetailValueStyle}" Text="{Binding NvidiaValue, Mode=OneWay}" />
+                                </DockPanel>
+                                <DockPanel Margin="0,0,0,10" Visibility="{Binding RawValue, Converter={StaticResource StringNotEmptyToVisibilityConverter}}">
+                                    <TextBlock Style="{StaticResource DetailLabelStyle}" Text="Raw value" />
+                                    <TextBox FontFamily="Consolas" Style="{StaticResource DetailValueStyle}" Text="{Binding RawValue, Mode=OneWay}" />
+                                </DockPanel>
+                                <DockPanel Margin="0,0,0,10" Visibility="{Binding SettingId, Converter={StaticResource StringNotEmptyToVisibilityConverter}}">
+                                    <TextBlock Style="{StaticResource DetailLabelStyle}" Text="Setting ID" />
+                                    <TextBox FontFamily="Consolas" Style="{StaticResource DetailValueStyle}" Text="{Binding SettingId, Mode=OneWay}" />
+                                </DockPanel>
+                                <DockPanel Margin="0,0,0,10" Visibility="{Binding AlternateNames, Converter={StaticResource StringNotEmptyToVisibilityConverter}}">
+                                    <TextBlock Style="{StaticResource DetailLabelStyle}" Text="Also known as" />
+                                    <TextBox Style="{StaticResource DetailValueStyle}" Text="{Binding AlternateNames, Mode=OneWay}" />
+                                </DockPanel>
+                                <WrapPanel Margin="0,8,0,0">
+                                    <Button Command="{Binding DataContext.ResetValueCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="{Binding DataContext.SelectedSetting, RelativeSource={RelativeSource AncestorType=Window}}" IsEnabled="{Binding CanReset}" Style="{StaticResource TopBarButtonStyle}" ToolTip="{Binding ResetToolTip}">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Path Width="14" Height="14" Margin="0,0,8,0" VerticalAlignment="Center" Data="{DynamicResource IconRestore}" Fill="{DynamicResource TextSecondaryBrush}" Stretch="Uniform" />
+                                            <TextBlock VerticalAlignment="Center" Text="Reset" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Command="{Binding DataContext.OpenBitEditorCommand, RelativeSource={RelativeSource AncestorType=Window}}" IsEnabled="{Binding CanEditBits}" Style="{StaticResource TopBarButtonStyle}" ToolTip="Edit the raw value bit by bit">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Path Width="14" Height="14" Margin="0,0,8,0" VerticalAlignment="Center" Data="{DynamicResource IconBitEditor}" Fill="{DynamicResource TextSecondaryBrush}" Stretch="Uniform" />
+                                            <TextBlock VerticalAlignment="Center" Text="Bit Editor" />
+                                        </StackPanel>
+                                    </Button>
+                                </WrapPanel>
+                                </StackPanel>
+                            </ScrollViewer>
+                        </Grid>
+                    </Border>
                 </Grid>
 
-
+                <!--  Unsaved changes  -->
+                <Border
+                    Grid.Row="3"
+                    Padding="16,8"
+                    Background="{DynamicResource Layer2BackgroundBrush}"
+                    BorderBrush="{DynamicResource ControlBorderBrush}"
+                    BorderThickness="0,1,0,0"
+                    Visibility="{Binding HasPendingChanges, Converter={StaticResource BoolToVisibilityConverter}}">
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <Button Height="32" Margin="0,0,8,0" Command="{Binding RefreshCurrentProfileCommand}" Content="Discard" FontSize="13" Style="{StaticResource FlatRowButtonStyle}" ToolTip="Undo all unsaved changes" />
+                            <Button Height="32" Margin="0,0,8,0" Padding="14,0" Command="{Binding ShowPendingChangesCommand}" Content="Review" Style="{StaticResource DarkButtonStyle}" ToolTip="See the old and new values" />
+                            <Button Height="32" Padding="14,0" Command="{Binding ApplyCommand}" Content="Apply Changes" Style="{StaticResource AccentButtonStyle}" ToolTip="Save the changes to the driver (Ctrl+S)" />
+                        </StackPanel>
+                        <Ellipse Width="8" Height="8" Margin="0,0,10,0" VerticalAlignment="Center" Fill="{DynamicResource UserAccentBrush}" />
+                        <TextBlock VerticalAlignment="Center" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" Text="{Binding PendingChangesText}" />
+                        <TextBlock Margin="8,0,16,0" VerticalAlignment="Center" FontSize="13" Foreground="{DynamicResource TextSecondaryBrush}" Text="{Binding CurrentProfileLabel, StringFormat='in {0}'}" TextTrimming="CharacterEllipsis" />
+                    </DockPanel>
+                </Border>
 
                 <!--  Footer / Progress (status part hides via appearance menu)  -->
                 <Border
@@ -2700,68 +2571,23 @@
 
         <!--  Snackbar Notifications  -->
         <controls:NotificationSnackbar
-            Grid.RowSpan="6"
-            Grid.Column="0"
-            Grid.ColumnSpan="2"
+            Grid.RowSpan="2"
             IsActive="{Binding IsSnackbarActive}"
+            IsUndoAvailable="{Binding IsUndoAvailable}"
             Message="{Binding SnackbarMessage}"
-            Type="{Binding SnackbarType}" />
-
-        <!--  Floating unsaved-changes bar  -->
-        <Border
-            Grid.Row="3"
-            Grid.Column="1"
-            Margin="0,0,0,16"
-            HorizontalAlignment="Center"
-            VerticalAlignment="Bottom"
-            Panel.ZIndex="10"
-            Background="{DynamicResource Layer2BackgroundBrush}"
-            BorderBrush="{DynamicResource NvidiaGreenBrush}"
-            BorderThickness="1"
-            CornerRadius="20"
-            Visibility="{Binding HasPendingChanges, Converter={StaticResource BoolToVisibilityConverter}}">
-            <Border.Effect>
-                <DropShadowEffect
-                    BlurRadius="20"
-                    Direction="270"
-                    Opacity="0.4"
-                    ShadowDepth="6"
-                    Color="#000000" />
-            </Border.Effect>
-            <StackPanel
-                Margin="16,8"
-                VerticalAlignment="Center"
-                Orientation="Horizontal">
-                <Ellipse
-                    Width="8"
-                    Height="8"
-                    Margin="0,0,8,0"
-                    VerticalAlignment="Center"
-                    Fill="{DynamicResource NvidiaGreenBrush}" />
-                <TextBlock
-                    Margin="0,0,12,0"
-                    VerticalAlignment="Center"
-                    FontSize="12"
-                    FontWeight="SemiBold"
-                    Foreground="{DynamicResource TextPrimaryBrush}"
-                    Text="{Binding PendingChangesCount, StringFormat='{}{0} unsaved'}" />
-                <Button
-                    Margin="0,0,8,0"
-                    Padding="12,4"
-                    VerticalAlignment="Center"
-                    Command="{Binding ShowPendingChangesCommand}"
-                    Content="Review"
-                    Cursor="Hand"
-                    Style="{StaticResource DarkButtonStyle}" />
-                <Button
-                    Padding="16,4"
-                    VerticalAlignment="Center"
-                    Command="{Binding ApplyCommand}"
-                    Content="Apply"
-                    Cursor="Hand"
-                    Style="{StaticResource AccentButtonStyle}" />
-            </StackPanel>
-        </Border>
+            Type="{Binding SnackbarType}"
+            UndoCommand="{Binding UndoCommand}">
+            <controls:NotificationSnackbar.Style>
+                <Style BasedOn="{StaticResource {x:Type controls:NotificationSnackbar}}" TargetType="{x:Type controls:NotificationSnackbar}">
+                    <Style.Triggers>
+                        <!--  Keeps Undo reachable above the unsaved-changes bar  -->
+                        <DataTrigger Binding="{Binding HasPendingChanges}" Value="True">
+                            <Setter Property="Margin" Value="0,0,0,56" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </controls:NotificationSnackbar.Style>
+        </controls:NotificationSnackbar>
 
     </Grid>
 

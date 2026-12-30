@@ -9,20 +9,31 @@ namespace nvidiaProfileInspector.Common.Meta
 {
     public class CustomSettingMetaService : ISettingMetaService
     {
-
-        private readonly CustomSettingNames customSettings;
         private readonly SettingMetaSource _source;
+        private readonly Dictionary<uint, CustomSetting> _settings = new Dictionary<uint, CustomSetting>();
 
         public CustomSettingMetaService(CustomSettingNames customSettings, SettingMetaSource sourceOverride = SettingMetaSource.CustomSettings)
         {
-            this.customSettings = customSettings;
             _source = sourceOverride;
+
+            // The first entry wins when a file lists the same setting twice.
+            foreach (var setting in customSettings.Settings)
+            {
+                if (setting.TryGetSettingId(out var settingId) && !_settings.ContainsKey(settingId))
+                    _settings.Add(settingId, setting);
+            }
+        }
+
+        public IReadOnlyDictionary<uint, CustomSetting> Settings => _settings;
+
+        private CustomSetting FindSetting(uint settingId)
+        {
+            return _settings.TryGetValue(settingId, out var setting) ? setting : null;
         }
 
         public NVDRS_SETTING_TYPE? GetSettingValueType(uint settingId)
         {
-            var setting = customSettings.Settings
-                .FirstOrDefault(x => x.SettingId.Equals(settingId));
+            var setting = FindSetting(settingId);
 
             return MapType(setting?.FallbackType);
         }
@@ -51,38 +62,9 @@ namespace nvidiaProfileInspector.Common.Meta
             return DlssHelper.ReplaceDlssVersions(friendlyName);
         }
 
-        private string FormatDwordValueName(uint value, string friendlyName)
-        {
-            var valueName = ProcessNameReplacements(friendlyName);
-
-            if (_source == SettingMetaSource.CustomSettings)
-                return valueName;
-
-            var valueHex = DrsUtil.GetDwordString(value);
-            if (valueName != null && valueName.StartsWith(valueHex, StringComparison.OrdinalIgnoreCase))
-                return valueName;
-
-            return valueHex + " " + valueName;
-        }
-
-        private string FormatQwordValueName(ulong value, string friendlyName)
-        {
-            var valueName = ProcessNameReplacements(friendlyName);
-
-            if (_source == SettingMetaSource.CustomSettings)
-                return valueName;
-
-            var valueHex = DrsUtil.GetQwordString(value);
-            if (valueName != null && valueName.StartsWith(valueHex, StringComparison.OrdinalIgnoreCase))
-                return valueName;
-
-            return valueHex + " " + valueName;
-        }
-
         public string GetSettingName(uint settingId)
         {
-            var setting = customSettings.Settings
-                .FirstOrDefault(x => x.SettingId.Equals(settingId));
+            var setting = FindSetting(settingId);
 
             if (setting != null)
                 return ProcessNameReplacements(setting.UserfriendlyName);
@@ -92,8 +74,7 @@ namespace nvidiaProfileInspector.Common.Meta
 
         public uint? GetDwordDefaultValue(uint settingId)
         {
-            var setting = customSettings.Settings
-                .FirstOrDefault(x => x.SettingId.Equals(settingId));
+            var setting = FindSetting(settingId);
 
             if (setting != null)
                 return setting.DefaultValue;
@@ -103,8 +84,7 @@ namespace nvidiaProfileInspector.Common.Meta
 
         public ulong? GetQwordDefaultValue(uint settingId)
         {
-            var setting = customSettings.Settings
-                .FirstOrDefault(x => x.SettingId.Equals(settingId));
+            var setting = FindSetting(settingId);
 
             if (setting != null)
                 return setting.DefaultQwordValue;
@@ -119,13 +99,20 @@ namespace nvidiaProfileInspector.Common.Meta
 
         public List<SettingValue<string>> GetStringValues(uint settingId)
         {
-            return null;
+            var i = 0;
+            return FindSetting(settingId)?.SettingValues?
+                .Where(x => x.StringValue != null)
+                .Select(x => new SettingValue<string>(Source)
+                {
+                    ValuePos = i++,
+                    Value = x.StringValue,
+                    ValueName = ProcessNameReplacements(x.UserfriendlyName),
+                }).ToList();
         }
 
         public List<SettingValue<uint>> GetDwordValues(uint settingId)
         {
-            var setting = customSettings.Settings
-               .FirstOrDefault(x => x.SettingId.Equals(settingId));
+            var setting = FindSetting(settingId);
 
             if (setting != null)
             {
@@ -134,7 +121,7 @@ namespace nvidiaProfileInspector.Common.Meta
                 {
                     ValuePos = i++,
                     Value = x.SettingValue,
-                    ValueName = FormatDwordValueName(x.SettingValue, x.UserfriendlyName),
+                    ValueName = ProcessNameReplacements(x.UserfriendlyName),
                 }).ToList();
             }
 
@@ -143,8 +130,7 @@ namespace nvidiaProfileInspector.Common.Meta
 
         public List<SettingValue<ulong>> GetQwordValues(uint settingId)
         {
-            var setting = customSettings.Settings
-               .FirstOrDefault(x => x.SettingId.Equals(settingId));
+            var setting = FindSetting(settingId);
 
             if (setting != null)
             {
@@ -153,24 +139,21 @@ namespace nvidiaProfileInspector.Common.Meta
                 {
                     ValuePos = i++,
                     Value = x.QwordSettingValue,
-                    ValueName = FormatQwordValueName(x.QwordSettingValue, x.UserfriendlyName),
+                    ValueName = ProcessNameReplacements(x.UserfriendlyName),
                 }).ToList();
             }
 
             return null;
         }
 
-        public List<uint> GetSettingIds()
+        public IReadOnlyCollection<uint> GetSettingIds()
         {
-            return customSettings.Settings
-                 .Select(x => x.SettingId).ToList();
+            return _settings.Keys;
         }
-
 
         public string GetGroupName(uint settingId)
         {
-            var setting = customSettings.Settings
-               .FirstOrDefault(x => x.SettingId.Equals(settingId));
+            var setting = FindSetting(settingId);
 
             if (setting != null && !string.IsNullOrWhiteSpace(setting.GroupName))
                 return setting.GroupName;
@@ -180,16 +163,14 @@ namespace nvidiaProfileInspector.Common.Meta
 
         public string GetAlternateNames(uint settingId)
         {
-            var setting = customSettings.Settings
-               .FirstOrDefault(x => x.SettingId.Equals(settingId));
+            var setting = FindSetting(settingId);
 
             return setting?.AlternateNames;
         }
 
         public byte[] GetBinaryDefaultValue(uint settingId)
         {
-            var setting = customSettings.Settings
-               .FirstOrDefault(x => x.SettingId.Equals(settingId));
+            var setting = FindSetting(settingId);
 
             if (setting != null && !string.IsNullOrEmpty(setting.FallbackType)
                 && setting.FallbackType.Equals("BINARY", StringComparison.OrdinalIgnoreCase)
@@ -203,8 +184,7 @@ namespace nvidiaProfileInspector.Common.Meta
 
         public List<SettingValue<byte[]>> GetBinaryValues(uint settingId)
         {
-            var setting = customSettings.Settings
-               .FirstOrDefault(x => x.SettingId.Equals(settingId));
+            var setting = FindSetting(settingId);
 
             if (setting != null && setting.SettingValues != null
                 && !string.IsNullOrEmpty(setting.FallbackType)
@@ -228,8 +208,7 @@ namespace nvidiaProfileInspector.Common.Meta
 
         public bool IsSettingHidden(uint settingId)
         {
-            var setting = customSettings.Settings
-               .FirstOrDefault(x => x.SettingId.Equals(settingId));
+            var setting = FindSetting(settingId);
 
             if (DrsSettingsServiceBase.DriverVersion > 0)
             {
@@ -251,8 +230,7 @@ namespace nvidiaProfileInspector.Common.Meta
 
         public string GetDescription(uint settingId)
         {
-            var setting = customSettings.Settings
-               .FirstOrDefault(x => x.SettingId.Equals(settingId));
+            var setting = FindSetting(settingId);
 
             return setting?.Description;
         }

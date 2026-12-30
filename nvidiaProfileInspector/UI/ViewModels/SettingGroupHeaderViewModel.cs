@@ -1,5 +1,6 @@
 namespace nvidiaProfileInspector.UI.ViewModels
 {
+    using nvidiaProfileInspector.Common.Meta;
     using System;
 
     /// <summary>
@@ -9,17 +10,24 @@ namespace nvidiaProfileInspector.UI.ViewModels
     /// </summary>
     public class SettingGroupHeaderViewModel : ViewModelBase
     {
+        public const string FavoritesKey = "⭐ Favorites";
+
         private readonly Action<SettingGroupHeaderViewModel> _onExpandedChanged;
         private bool _isExpanded;
 
-        public SettingGroupHeaderViewModel(string name, bool isExpanded, Action<SettingGroupHeaderViewModel> onExpandedChanged)
+        public SettingGroupHeaderViewModel(string name, Action<SettingGroupHeaderViewModel> onExpandedChanged)
         {
             Name = name ?? "";
-            _isExpanded = isExpanded;
             _onExpandedChanged = onExpandedChanged;
         }
 
         public string Name { get; }
+
+        public string Title =>
+            Name.Length == 0 ? "Other" :
+            Name == FavoritesKey ? "Favorites" : SettingGroupName.GetTitle(Name);
+
+        public string CountText => Count == 1 ? "1 setting" : $"{Count} settings";
 
         public int Count
         {
@@ -54,6 +62,12 @@ namespace nvidiaProfileInspector.UI.ViewModels
                 if (SetProperty(ref _isExpanded, value, nameof(IsExpanded)))
                     _onExpandedChanged?.Invoke(this);
             }
+        }
+
+        /// <summary>Changes the state without reporting a click.</summary>
+        public void ShowExpanded(bool isExpanded)
+        {
+            SetProperty(ref _isExpanded, isExpanded, nameof(IsExpanded));
         }
     }
 }

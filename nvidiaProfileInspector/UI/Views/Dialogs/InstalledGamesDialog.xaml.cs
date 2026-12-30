@@ -6,6 +6,7 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Linq;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -29,9 +30,15 @@ namespace nvidiaProfileInspector.UI.Views.Dialogs
         private bool _suppressOpen;
         private bool _showSteam = true;
         private bool _showEpic = true;
-        private bool _showStartMenu = true;
+        private bool _showXbox = true;
+        private bool _showOther = true;
+        private bool _showPrograms;
 
         public event PropertyChangedEventHandler PropertyChanged;
+
+        public ObservableCollection<RunningAppItem> RunningApps { get; } = new ObservableCollection<RunningAppItem>();
+
+        public bool HasRunningApps => RunningApps.Count > 0;
 
         public ObservableCollection<GameTile> Tiles { get; } = new ObservableCollection<GameTile>();
 
@@ -66,10 +73,22 @@ namespace nvidiaProfileInspector.UI.Views.Dialogs
             set { _showEpic = value; OnPropertyChanged(nameof(ShowEpic)); SaveDisabledSources(); RefreshTiles(); }
         }
 
-        public bool ShowStartMenu
+        public bool ShowXbox
         {
-            get => _showStartMenu;
-            set { _showStartMenu = value; OnPropertyChanged(nameof(ShowStartMenu)); SaveDisabledSources(); RefreshTiles(); }
+            get => _showXbox;
+            set { _showXbox = value; OnPropertyChanged(nameof(ShowXbox)); SaveDisabledSources(); RefreshTiles(); }
+        }
+
+        public bool ShowOther
+        {
+            get => _showOther;
+            set { _showOther = value; OnPropertyChanged(nameof(ShowOther)); SaveDisabledSources(); RefreshTiles(); }
+        }
+
+        public bool ShowPrograms
+        {
+            get => _showPrograms;
+            set { _showPrograms = value; OnPropertyChanged(nameof(ShowPrograms)); SaveDisabledSources(); RefreshTiles(); }
         }
 
         private bool _showGog = true;
@@ -98,7 +117,8 @@ namespace nvidiaProfileInspector.UI.Views.Dialogs
         {
             if (string.Equals(source, "Steam", StringComparison.OrdinalIgnoreCase)) _showSteam = enabled;
             else if (string.Equals(source, "Epic", StringComparison.OrdinalIgnoreCase)) _showEpic = enabled;
-            else if (string.Equals(source, "Start Menu", StringComparison.OrdinalIgnoreCase)) _showStartMenu = enabled;
+            else if (string.Equals(source, "Xbox", StringComparison.OrdinalIgnoreCase)) _showXbox = enabled;
+            else if (string.Equals(source, "Other", StringComparison.OrdinalIgnoreCase)) _showOther = enabled;
             else if (string.Equals(source, "GOG", StringComparison.OrdinalIgnoreCase)) _showGog = enabled;
             else if (string.Equals(source, "EA", StringComparison.OrdinalIgnoreCase)) _showEa = enabled;
             else if (string.Equals(source, "Ubisoft", StringComparison.OrdinalIgnoreCase)) _showUbisoft = enabled;
@@ -108,7 +128,9 @@ namespace nvidiaProfileInspector.UI.Views.Dialogs
         {
             try
             {
-                var disabled = nvidiaProfileInspector.Common.Helper.UserSettings.LoadSettings()?.DisabledGameSources;
+                var settings = nvidiaProfileInspector.Common.Helper.UserSettings.LoadSettings();
+                _showPrograms = settings?.ShowPrograms ?? false;
+                var disabled = settings?.DisabledGameSources;
                 if (disabled == null)
                     return;
                 foreach (var source in disabled)
@@ -124,13 +146,15 @@ namespace nvidiaProfileInspector.UI.Views.Dialogs
                 var disabled = new List<string>();
                 if (!ShowSteam) disabled.Add("Steam");
                 if (!ShowEpic) disabled.Add("Epic");
-                if (!ShowStartMenu) disabled.Add("Start Menu");
+                if (!ShowXbox) disabled.Add("Xbox");
+                if (!ShowOther) disabled.Add("Other");
                 if (!ShowGog) disabled.Add("GOG");
                 if (!ShowEa) disabled.Add("EA");
                 if (!ShowUbisoft) disabled.Add("Ubisoft");
 
                 var settings = nvidiaProfileInspector.Common.Helper.UserSettings.LoadSettings();
                 settings.DisabledGameSources = disabled;
+                settings.ShowPrograms = ShowPrograms;
                 settings.SaveSettings();
             }
             catch { }
@@ -218,25 +242,39 @@ namespace nvidiaProfileInspector.UI.Views.Dialogs
             catch { }
         }
 
+        private async Task LoadRunningAppsAsync()
+        {
+            foreach (var app in await _viewModel.GetRunningAppsAsync())
+                RunningApps.Add(app);
+            OnPropertyChanged(nameof(HasRunningApps));
+        }
+
+        private void RunningApp_Click(object sender, RoutedEventArgs e)
+        {
+            if ((sender as FrameworkElement)?.DataContext is not RunningAppItem app)
+                return;
+
+            var opened = app.HasProfile
+                ? _viewModel.SelectProfile(app.ProfileName)
+                : _viewModel.ShowCreateProfileDialog(app.Title, app.ExePath.Replace('\\', '/').ToLowerInvariant());
+            if (opened)
+                Close();
+        }
+
         private async void InstalledGamesDialog_Loaded(object sender, RoutedEventArgs e)
         {
             RestorePlacement();
             FilterBox.Focus();
+            _ = LoadRunningAppsAsync();
             if (_gamesService.HasCachedResults)
             {
                 _allGames = _gamesService.GetCachedResults();
                 ApplyResults();
-                StatusText = _allGames.Count == 0
-                    ? "No games with driver profiles found. Rescan to try again."
-                    : $"Found {_allGames.Count} games with driver profiles (cached).";
             }
             else if (_gamesService.TryRestorePersistedResults())
             {
                 _allGames = _gamesService.GetCachedResults();
                 ApplyResults();
-                StatusText = _allGames.Count == 0
-                    ? "No games with driver profiles found. Rescan to try again."
-                    : $"Found {_allGames.Count} games with driver profiles (restored).";
             }
             else
             {
@@ -260,9 +298,6 @@ namespace nvidiaProfileInspector.UI.Views.Dialogs
                 var progress = new Progress<string>(message => StatusText = message);
                 _allGames = await _gamesService.ScanAsync(progress, token).ConfigureAwait(true);
                 ApplyResults();
-                StatusText = _allGames.Count == 0
-                    ? "No games with driver profiles found."
-                    : $"Found {_allGames.Count} games with driver profiles.";
             }
             catch (OperationCanceledException)
             {
@@ -285,13 +320,19 @@ namespace nvidiaProfileInspector.UI.Views.Dialogs
                 Tiles.Add(tile);
             RaiseCounts();
 
-            if (Tiles.Count == 0 && !IsScanning)
+            if (Tiles.Count == 0 && !string.IsNullOrWhiteSpace(_filterText))
             {
-                if (!string.IsNullOrWhiteSpace(_filterText))
-                    StatusText = $"No games match \"{_filterText.Trim()}\".";
-                else if (_allGames.Count == 0)
-                    StatusText = "No games with driver profiles found.";
+                StatusText = $"Nothing matches \"{_filterText.Trim()}\".";
+                return;
             }
+
+            var programs = Tiles.Count(t => t.Source == InstalledGamesService.ProgramSource);
+            var games = Tiles.Count - programs;
+            StatusText = Tiles.Count == 0
+                ? "No games with driver profiles found."
+                : $"Found {games} {(games == 1 ? "game" : "games")}"
+                    + (programs > 0 ? $" and {programs} {(programs == 1 ? "program" : "programs")}" : "")
+                    + " with driver profiles.";
         }
 
         private void RefreshTiles()
@@ -325,8 +366,12 @@ namespace nvidiaProfileInspector.UI.Views.Dialogs
                 return ShowSteam;
             if (string.Equals(source, "Epic", StringComparison.OrdinalIgnoreCase))
                 return ShowEpic;
-            if (string.Equals(source, "Start Menu", StringComparison.OrdinalIgnoreCase))
-                return ShowStartMenu;
+            if (string.Equals(source, "Xbox", StringComparison.OrdinalIgnoreCase))
+                return ShowXbox;
+            if (string.Equals(source, "Other", StringComparison.OrdinalIgnoreCase))
+                return ShowOther;
+            if (string.Equals(source, InstalledGamesService.ProgramSource, StringComparison.OrdinalIgnoreCase))
+                return ShowPrograms;
             if (string.Equals(source, "GOG", StringComparison.OrdinalIgnoreCase))
                 return ShowGog;
             if (string.Equals(source, "EA", StringComparison.OrdinalIgnoreCase))
@@ -346,8 +391,8 @@ namespace nvidiaProfileInspector.UI.Views.Dialogs
         {
             if (GamesList.SelectedItem is GameTile tile)
             {
-                _viewModel.SelectProfile(tile.ProfileName);
-                Close();
+                if (_viewModel.SelectProfile(tile.ProfileName))
+                    Close();
             }
         }
 

@@ -14,6 +14,9 @@
         public string ValueName { get; set; }
         public T Value { get; set; }
 
+        /// <summary>The predefined profiles that use this value, set for scanned values only.</summary>
+        public string AppList { get; set; }
+
         public override string ToString()
         {
             if (typeof(T) == typeof(uint))

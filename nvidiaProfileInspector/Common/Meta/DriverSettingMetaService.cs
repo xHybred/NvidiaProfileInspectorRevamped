@@ -9,8 +9,9 @@ namespace nvidiaProfileInspector.Common.Meta
     public class DriverSettingMetaService : ISettingMetaService
     {
 
+        // Settings the driver doesn't know are cached as null.
         private readonly Dictionary<uint, SettingMeta> _settingMetaCache = new Dictionary<uint, SettingMeta>();
-        private readonly List<uint> _settingIds;
+        private readonly HashSet<uint> _settingIds;
 
         // DRS_EnumAvailableSettingValues returns NVAPI_OK with a zero-initialized settingType
         // (== NVDRS_DWORD_TYPE) for exposed settings that have no predefined values, so the
@@ -22,15 +23,13 @@ namespace nvidiaProfileInspector.Common.Meta
             _settingIds = InitSettingIds();
         }
 
-        private List<uint> InitSettingIds()
+        private static HashSet<uint> InitSettingIds()
         {
-            var settingIds = new List<uint>();
-
-            var nvRes = nvw.Instance.DRS_EnumAvailableSettingIds(out settingIds, 512);
+            var nvRes = nvw.Instance.DRS_EnumAvailableSettingIds(out var settingIds, 512);
             if (nvRes != NvAPI_Status.NVAPI_OK)
                 throw new NvapiException("DRS_EnumAvailableSettingIds", nvRes);
 
-            return settingIds;
+            return new HashSet<uint>(settingIds);
         }
 
         private SettingMeta GetDriverSettingMetaInternal(uint settingId)
@@ -39,11 +38,7 @@ namespace nvidiaProfileInspector.Common.Meta
             if ((settingId & 0xFFFFF000) == 0x10c7d000)
                 return null;
 
-
-            var values = new NVDRS_SETTING_VALUES();
-            values.version = nvw.NVDRS_SETTING_VALUES_VER;
-            uint valueCount = 255;
-            var nvRes = nvw.Instance.DRS_EnumAvailableSettingValues(settingId, ref valueCount, ref values);
+            var nvRes = nvw.Instance.DRS_EnumAvailableSettingValues(settingId, out var values);
 
             if (nvRes == NvAPI_Status.NVAPI_SETTING_NOT_FOUND)
                 return null;
@@ -144,85 +139,50 @@ namespace nvidiaProfileInspector.Common.Meta
 
         private SettingMeta GetSettingsMeta(uint settingId)
         {
-            if (_settingMetaCache.ContainsKey(settingId))
-                return _settingMetaCache[settingId];
-            else
+            if (!_settingMetaCache.TryGetValue(settingId, out var settingMeta))
             {
-                var settingMeta = GetDriverSettingMetaInternal(settingId);
-                if (settingMeta != null)
-                {
-                    _settingMetaCache.Add(settingId, settingMeta);
-                    return settingMeta;
-                }
-
-                return null;
+                settingMeta = GetDriverSettingMetaInternal(settingId);
+                _settingMetaCache.Add(settingId, settingMeta);
             }
+            return settingMeta;
         }
 
         public string GetSettingName(uint settingId)
         {
-            var settingMeta = GetSettingsMeta(settingId);
-            if (settingMeta != null)
-                return settingMeta.SettingName;
-
-            return null;
+            return GetSettingsMeta(settingId)?.SettingName;
         }
 
         public uint? GetDwordDefaultValue(uint settingId)
         {
-            var settingMeta = GetSettingsMeta(settingId);
-            if (settingMeta != null)
-                return settingMeta.DefaultDwordValue;
-
-            return null;
+            return GetSettingsMeta(settingId)?.DefaultDwordValue;
         }
 
         public ulong? GetQwordDefaultValue(uint settingId)
         {
-            var settingMeta = GetSettingsMeta(settingId);
-            if (settingMeta != null)
-                return settingMeta.DefaultQwordValue;
-
-            return null;
+            return GetSettingsMeta(settingId)?.DefaultQwordValue;
         }
 
         public string GetStringDefaultValue(uint settingId)
         {
-            var settingMeta = GetSettingsMeta(settingId);
-            if (settingMeta != null)
-                return settingMeta.DefaultStringValue;
-
-            return null;
+            return GetSettingsMeta(settingId)?.DefaultStringValue;
         }
 
         public List<SettingValue<string>> GetStringValues(uint settingId)
         {
-            var settingMeta = GetSettingsMeta(settingId);
-            if (settingMeta != null)
-                return settingMeta.StringValues;
-
-            return null;
+            return GetSettingsMeta(settingId)?.StringValues;
         }
 
         public List<SettingValue<uint>> GetDwordValues(uint settingId)
         {
-            var settingMeta = GetSettingsMeta(settingId);
-            if (settingMeta != null)
-                return settingMeta.DwordValues;
-
-            return null;
+            return GetSettingsMeta(settingId)?.DwordValues;
         }
 
         public List<SettingValue<ulong>> GetQwordValues(uint settingId)
         {
-            var settingMeta = GetSettingsMeta(settingId);
-            if (settingMeta != null)
-                return settingMeta.QwordValues;
-
-            return null;
+            return GetSettingsMeta(settingId)?.QwordValues;
         }
 
-        public List<uint> GetSettingIds()
+        public IReadOnlyCollection<uint> GetSettingIds()
         {
             return _settingIds;
         }
@@ -248,20 +208,17 @@ namespace nvidiaProfileInspector.Common.Meta
 
         public byte[] GetBinaryDefaultValue(uint settingId)
         {
-            var settingMeta = GetSettingsMeta(settingId);
-            if (settingMeta != null)
-                return settingMeta.DefaultBinaryValue;
-
-            return null;
+            return GetSettingsMeta(settingId)?.DefaultBinaryValue;
         }
 
         public List<SettingValue<byte[]>> GetBinaryValues(uint settingId)
         {
-            var settingMeta = GetSettingsMeta(settingId);
-            if (settingMeta != null)
-                return settingMeta.BinaryValues;
+            return GetSettingsMeta(settingId)?.BinaryValues;
+        }
 
-            return null;
+        public bool IsExposed(uint settingId)
+        {
+            return _settingIds.Contains(settingId);
         }
 
         public SettingMetaSource Source

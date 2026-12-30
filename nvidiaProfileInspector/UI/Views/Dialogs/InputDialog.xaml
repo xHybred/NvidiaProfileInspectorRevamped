@@ -96,28 +96,111 @@
                 TextTrimming="CharacterEllipsis" />
 
             <!--  Action Area  -->
-            <Button
-                x:Name="BrowseButton"
+            <StackPanel
                 Grid.Row="3"
-                Margin="0,0,0,0"
-                Padding="12,6"
                 HorizontalAlignment="Left"
-                Click="BrowseButton_Click"
-                Style="{StaticResource DarkButtonStyle}"
-                ToolTip="Browse for application absolute path"
+                Orientation="Horizontal"
                 Visibility="{Binding AllowBrowse, Converter={StaticResource BoolToVisibilityConverter}}">
-                <StackPanel Orientation="Horizontal">
-                    <Path
-                        Width="14"
-                        Height="14"
-                        Margin="0,0,10,0"
-                        VerticalAlignment="Center"
-                        Data="{DynamicResource IconFolder}"
-                        Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                        Stretch="Uniform" />
-                    <TextBlock VerticalAlignment="Center" Text="Browse absolute path..." />
-                </StackPanel>
-            </Button>
+                <Button
+                    x:Name="BrowseButton"
+                    Padding="12,6"
+                    Click="BrowseButton_Click"
+                    Style="{StaticResource DarkButtonStyle}"
+                    ToolTip="Browse for application absolute path">
+                    <StackPanel Orientation="Horizontal">
+                        <Path
+                            Width="14"
+                            Height="14"
+                            Margin="0,0,10,0"
+                            VerticalAlignment="Center"
+                            Data="{DynamicResource IconFolder}"
+                            Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                            Stretch="Uniform" />
+                        <TextBlock VerticalAlignment="Center" Text="Browse absolute path..." />
+                    </StackPanel>
+                </Button>
+
+                <Button
+                    x:Name="ActiveAppsButton"
+                    Margin="8,0,0,0"
+                    Padding="12,6"
+                    Click="ActiveAppsButton_Click"
+                    Style="{StaticResource DarkButtonStyle}"
+                    ToolTip="Choose from the 3D apps running now">
+                    <StackPanel Orientation="Horizontal">
+                        <Path
+                            Width="14"
+                            Height="14"
+                            Margin="0,0,10,0"
+                            VerticalAlignment="Center"
+                            Data="{DynamicResource IconGame}"
+                            Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                            Stretch="Uniform" />
+                        <TextBlock VerticalAlignment="Center" Text="Active 3D Apps" />
+                    </StackPanel>
+                </Button>
+
+                <Popup
+                    x:Name="ActiveAppsPopup"
+                    AllowsTransparency="True"
+                    Closed="ActiveAppsPopup_Closed"
+                    Placement="Bottom"
+                    PlacementTarget="{Binding ElementName=ActiveAppsButton}"
+                    StaysOpen="False"
+                    VerticalOffset="4">
+                    <Border
+                        Width="320"
+                        Padding="4"
+                        Background="{DynamicResource Layer2BackgroundBrush}"
+                        BorderBrush="{DynamicResource ControlBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="8">
+                        <Grid>
+                            <TextBlock
+                                x:Name="NoActiveAppsText"
+                                Margin="8"
+                                Foreground="{DynamicResource TextSecondaryBrush}"
+                                Text="No 3D apps are running."
+                                Visibility="Collapsed" />
+                            <ListBox
+                                x:Name="ActiveAppsList"
+                                MaxHeight="280"
+                                Background="Transparent"
+                                BorderThickness="0"
+                                ItemContainerStyle="{StaticResource DarkListBoxItemStyle}"
+                                PreviewKeyDown="ActiveAppsList_PreviewKeyDown"
+                                PreviewMouseLeftButtonUp="ActiveAppsList_PreviewMouseLeftButtonUp"
+                                ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                Style="{StaticResource DarkListBoxStyle}">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <DockPanel Background="Transparent" ToolTip="{Binding ExePath}">
+                                            <Image
+                                                Width="24"
+                                                Height="24"
+                                                Margin="0,2,10,2"
+                                                RenderOptions.BitmapScalingMode="HighQuality"
+                                                Source="{Binding Icon}" />
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock
+                                                    FontSize="13"
+                                                    Foreground="{DynamicResource TextPrimaryBrush}"
+                                                    Text="{Binding ExeName}"
+                                                    TextTrimming="CharacterEllipsis" />
+                                                <TextBlock
+                                                    FontSize="11"
+                                                    Foreground="{DynamicResource TextSecondaryBrush}"
+                                                    Text="{Binding Title}"
+                                                    TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </Grid>
+                    </Border>
+                </Popup>
+            </StackPanel>
         </Grid>
 
         <!--  Footer / Buttons  -->

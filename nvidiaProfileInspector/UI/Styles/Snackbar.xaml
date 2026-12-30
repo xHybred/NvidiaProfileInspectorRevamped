@@ -33,14 +33,43 @@
                             CornerRadius="12"
                             Effect="{StaticResource DropShadowEffect}">
 
-                            <StackPanel Orientation="Horizontal">
+                            <DockPanel>
                                 <Path
                                     x:Name="TypeIcon"
                                     Width="18"
                                     Height="18"
                                     Margin="0,0,12,0"
                                     VerticalAlignment="Center"
+                                    DockPanel.Dock="Left"
                                     Stretch="Uniform" />
+
+                                <Button
+                                    x:Name="UndoButton"
+                                    Margin="16,0,0,0"
+                                    VerticalAlignment="Center"
+                                    Command="{TemplateBinding UndoCommand}"
+                                    Cursor="Hand"
+                                    DockPanel.Dock="Right"
+                                    FontSize="13"
+                                    FontWeight="SemiBold"
+                                    Foreground="{DynamicResource NvidiaGreenBrush}"
+                                    Visibility="Collapsed">
+                                    <Button.Template>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border Padding="8,4" Background="Transparent">
+                                                <TextBlock x:Name="UndoText" Text="Undo" />
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="UndoText" Property="TextDecorations" Value="Underline" />
+                                                </Trigger>
+                                                <Trigger Property="IsKeyboardFocused" Value="True">
+                                                    <Setter TargetName="UndoText" Property="TextDecorations" Value="Underline" />
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Button.Template>
+                                </Button>
 
                                 <TextBlock
                                     VerticalAlignment="Center"
@@ -48,11 +77,14 @@
                                     Foreground="{DynamicResource TextPrimaryBrush}"
                                     Text="{TemplateBinding Message}"
                                     TextWrapping="Wrap" />
-                            </StackPanel>
+                            </DockPanel>
                         </Border>
                     </Grid>
 
                     <ControlTemplate.Triggers>
+                        <Trigger Property="IsUndoAvailable" Value="True">
+                            <Setter TargetName="UndoButton" Property="Visibility" Value="Visible" />
+                        </Trigger>
                         <Trigger Property="IsActive" Value="True">
                             <Trigger.EnterActions>
                                 <BeginStoryboard>

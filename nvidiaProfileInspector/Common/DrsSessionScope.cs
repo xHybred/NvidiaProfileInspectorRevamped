@@ -1,93 +1,94 @@
 using nvidiaProfileInspector.Native.NVAPI2;
 using System;
+using System.Collections.Generic;
 using nvw = nvidiaProfileInspector.Native.NVAPI2.NvapiDrsWrapper;
 
 namespace nvidiaProfileInspector.Common
 {
-    public class DrsSessionScope
+    public static class DrsSessionScope
     {
+        private static readonly object _sync = new object();
+        private static IntPtr _globalSession;
+        private static volatile List<IntPtr> _profileHandles;
 
-        public static volatile IntPtr GlobalSession;
-
-        public static volatile bool HoldSession = true;
-
-        private static object _Sync = new object();
-
-
-        public static T DrsSession<T>(Func<IntPtr, T> action, bool forceNonGlobalSession = false, bool preventLoadSettings = false)
+        public static T DrsSession<T>(Func<IntPtr, T> action)
         {
-            lock (_Sync)
+            return action(GetGlobalSession());
+        }
+
+        public static void EmptyDrsSession(Action<IntPtr> action)
+        {
+            lock (_sync)
             {
-                if (!HoldSession || forceNonGlobalSession)
-                    return NonGlobalDrsSession<T>(action, preventLoadSettings);
-
-
-                if (GlobalSession == IntPtr.Zero)
+                var hSession = CreateSession();
+                try
                 {
-
-#pragma warning disable CS0420
-                    var csRes = nvw.Instance.DRS_CreateSession(ref GlobalSession);
-#pragma warning restore CS0420
-
-                    if (csRes != NvAPI_Status.NVAPI_OK)
-                        throw new NvapiException("DRS_CreateSession", csRes);
-
-                    if (!preventLoadSettings)
-                    {
-                        var nvRes = nvw.Instance.DRS_LoadSettings(GlobalSession);
-                        if (nvRes != NvAPI_Status.NVAPI_OK)
-                            throw new NvapiException("DRS_LoadSettings", nvRes);
-                    }
+                    action(hSession);
+                }
+                finally
+                {
+                    var nvRes = nvw.Instance.DRS_DestroySession(hSession);
+                    if (nvRes != NvAPI_Status.NVAPI_OK)
+                        throw new NvapiException("DRS_DestroySession", nvRes);
                 }
             }
-
-            if (GlobalSession != IntPtr.Zero)
-            {
-                return action(GlobalSession);
-            }
-
-            throw new Exception(nameof(GlobalSession) + " is Zero!");
         }
 
         public static void DestroyGlobalSession()
         {
-            lock (_Sync)
+            lock (_sync)
             {
-                if (GlobalSession != IntPtr.Zero)
-                {
-                    var csRes = nvw.Instance.DRS_DestroySession(GlobalSession);
-                    GlobalSession = IntPtr.Zero;
-                }
+                if (_globalSession == IntPtr.Zero)
+                    return;
+
+                nvw.Instance.DRS_DestroySession(_globalSession);
+                _globalSession = IntPtr.Zero;
+                _profileHandles = null;
             }
         }
 
-        private static T NonGlobalDrsSession<T>(Func<IntPtr, T> action, bool preventLoadSettings = false)
-        {
-            IntPtr hSession = IntPtr.Zero;
-            var csRes = nvw.Instance.DRS_CreateSession(ref hSession);
-            if (csRes != NvAPI_Status.NVAPI_OK)
-                throw new NvapiException("DRS_CreateSession", csRes);
+        /// <summary>Held while the profiles are listed, so a second caller gets the finished list.</summary>
+        internal static readonly object ProfileHandlesLock = new object();
 
-            try
+        // Enumerating thousands of profiles gets slower with every index, so the shared session keeps the list.
+        internal static List<IntPtr> GetProfileHandles(IntPtr hSession)
+        {
+            return hSession == _globalSession ? _profileHandles : null;
+        }
+
+        internal static void SetProfileHandles(IntPtr hSession, List<IntPtr> profileHandles)
+        {
+            if (hSession == _globalSession)
+                _profileHandles = profileHandles;
+        }
+
+        private static IntPtr GetGlobalSession()
+        {
+            lock (_sync)
             {
-                if (!preventLoadSettings)
+                if (_globalSession == IntPtr.Zero)
                 {
+                    var hSession = CreateSession();
                     var nvRes = nvw.Instance.DRS_LoadSettings(hSession);
                     if (nvRes != NvAPI_Status.NVAPI_OK)
+                    {
+                        nvw.Instance.DRS_DestroySession(hSession);
                         throw new NvapiException("DRS_LoadSettings", nvRes);
+                    }
+                    _globalSession = hSession;
                 }
 
-                return action(hSession);
+                return _globalSession;
             }
-            finally
-            {
-                var nvRes = nvw.Instance.DRS_DestroySession(hSession);
-                if (nvRes != NvAPI_Status.NVAPI_OK)
-                    throw new NvapiException("DRS_DestroySession", nvRes);
-            }
-
         }
 
-
+        private static IntPtr CreateSession()
+        {
+            var hSession = IntPtr.Zero;
+            var nvRes = nvw.Instance.DRS_CreateSession(ref hSession);
+            if (nvRes != NvAPI_Status.NVAPI_OK)
+                throw new NvapiException("DRS_CreateSession", nvRes);
+            return hSession;
+        }
     }
 }

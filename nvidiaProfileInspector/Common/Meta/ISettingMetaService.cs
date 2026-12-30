@@ -31,6 +31,6 @@ namespace nvidiaProfileInspector.Common.Meta
 
         List<SettingValue<byte[]>> GetBinaryValues(uint settingId);
 
-        List<uint> GetSettingIds();
+        IReadOnlyCollection<uint> GetSettingIds();
     }
 }

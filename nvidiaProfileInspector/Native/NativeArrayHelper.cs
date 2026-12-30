@@ -1,54 +1,31 @@
-﻿using System;
-using System.Collections.Generic;
+using System;
 using System.Runtime.InteropServices;
 
 namespace nvidiaProfileInspector.Native
 {
-    public class NativeArrayHelper
+    public static class NativeArrayHelper
     {
-        public static T GetArrayItemData<T>(IntPtr sourcePointer)
+        private const uint LMEM_ZEROINIT = 0x40;
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern IntPtr LocalAlloc(uint flags, UIntPtr byteCount);
+
+        /// <summary>Release the memory with <see cref="Marshal.FreeHGlobal"/>.</summary>
+        public static IntPtr AllocZeroed(int byteCount)
         {
-            return (T)Marshal.PtrToStructure(sourcePointer, typeof(T));
+            var pointer = LocalAlloc(LMEM_ZEROINIT, (UIntPtr)(uint)byteCount);
+            if (pointer == IntPtr.Zero)
+                throw new OutOfMemoryException();
+            return pointer;
         }
 
-        public static T[] GetArrayData<T>(IntPtr sourcePointer, int itemCount)
+        public static T[] GetArrayData<T>(IntPtr sourcePointer, int itemCount) where T : struct
         {
-            var lstResult = new List<T>();
-            if (sourcePointer != IntPtr.Zero && itemCount > 0)
-            {
-                var sizeOfItem = Marshal.SizeOf(typeof(T));
-                for (int i = 0; i < itemCount; i++)
-                {
-                    lstResult.Add(GetArrayItemData<T>(sourcePointer + (sizeOfItem * i)));
-                }
-            }
-            return lstResult.ToArray();
-        }
-
-        public static void SetArrayData<T>(T[] items, out IntPtr targetPointer)
-        {
-            if (items != null && items.Length > 0)
-            {
-                var sizeOfItem = Marshal.SizeOf(typeof(T));
-                targetPointer = Marshal.AllocHGlobal(sizeOfItem * items.Length);
-                for (int i = 0; i < items.Length; i++)
-                {
-                    Marshal.StructureToPtr(items[i], targetPointer + (sizeOfItem * i), true);
-                }
-            }
-            else
-            {
-                targetPointer = IntPtr.Zero;
-            }
-
-        }
-
-        public static void SetArrayItemData<T>(T item, out IntPtr targetPointer)
-        {
+            var result = new T[itemCount];
             var sizeOfItem = Marshal.SizeOf(typeof(T));
-            targetPointer = Marshal.AllocHGlobal(sizeOfItem);
-            Marshal.StructureToPtr(item, targetPointer, true);
+            for (int i = 0; i < itemCount; i++)
+                result[i] = (T)Marshal.PtrToStructure(sourcePointer + (sizeOfItem * i), typeof(T));
+            return result;
         }
-
     }
 }

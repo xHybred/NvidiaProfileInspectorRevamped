@@ -24,6 +24,10 @@ namespace nvidiaProfileInspector.Native.NVAPI2
             "Disabled"
         };
 
+        // The mock text format has no settings, so exports carry the id of an in-memory copy.
+        private const string MockSnapshotPrefix = "MockSnapshot ";
+        private readonly List<List<MockProfileState>> _mockSnapshots = new List<List<MockProfileState>>();
+
         private readonly object _mockSync = new object();
         private readonly Dictionary<IntPtr, MockSessionState> _mockSessions = new Dictionary<IntPtr, MockSessionState>();
         private readonly Dictionary<IntPtr, MockProfileState> _mockProfilesByHandle = new Dictionary<IntPtr, MockProfileState>();
@@ -160,6 +164,9 @@ namespace nvidiaProfileInspector.Native.NVAPI2
             try
             {
                 var content = File.ReadAllText(path);
+                if (TryRestoreMockSnapshot(content))
+                    return NvAPI_Status.NVAPI_OK;
+
                 var profiles = ParseMockProfiles(content);
 
                 lock (_mockSync)
@@ -197,13 +204,48 @@ namespace nvidiaProfileInspector.Native.NVAPI2
 
             try
             {
-                File.WriteAllText(path, BuildMockExportText(), Encoding.Unicode);
+                File.WriteAllText(path, BuildMockExportText() + CreateMockSnapshot(), Encoding.Unicode);
                 return NvAPI_Status.NVAPI_OK;
             }
             catch
             {
                 return NvAPI_Status.NVAPI_ERROR;
             }
+        }
+
+        private string CreateMockSnapshot()
+        {
+            lock (_mockSync)
+            {
+                _mockSnapshots.Add(_mockProfilesByHandle.Values.Select(CloneProfile).ToList());
+                return MockSnapshotPrefix + (_mockSnapshots.Count - 1);
+            }
+        }
+
+        private bool TryRestoreMockSnapshot(string content)
+        {
+            var match = Regex.Match(content, MockSnapshotPrefix + "(\\d+)");
+            lock (_mockSync)
+            {
+                if (!match.Success || !int.TryParse(match.Groups[1].Value, out var id) || id >= _mockSnapshots.Count)
+                    return false;
+
+                _mockProfilesByHandle.Clear();
+                foreach (var profile in _mockSnapshots[id])
+                    _mockProfilesByHandle[profile.Handle] = CloneProfile(profile);
+                return true;
+            }
+        }
+
+        private static MockProfileState CloneProfile(MockProfileState profile)
+        {
+            var clone = new MockProfileState(profile.Handle, profile.ProfileName, profile.IsPredefined)
+            {
+                Settings = profile.Settings.ToDictionary(x => x.Key, x => CloneSetting(x.Value)),
+                Applications = profile.Applications.Select(CloneApplication).ToList(),
+            };
+            clone.RefreshCounts();
+            return clone;
         }
 
         private NvAPI_Status MockDRS_CreateProfile(IntPtr hSession, ref NVDRS_PROFILE pProfileInfo, ref IntPtr phProfile)

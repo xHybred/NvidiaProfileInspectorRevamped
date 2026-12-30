@@ -195,8 +195,8 @@ namespace nvidiaProfileInspector.UI.Views
             if (!string.IsNullOrEmpty(profiles))
             {
                 var profile = profiles.Split(';')[0];
-                _viewModel.SelectProfile(profile);
-                _viewModel.ShowSnackbar($"Profile for '{applicationName}' has been selected!", "Success");
+                if (_viewModel.SelectProfile(profile))
+                    _viewModel.ShowSnackbar($"Profile for '{applicationName}' has been selected!", "Success");
                 return;
             }
 
@@ -287,6 +287,12 @@ namespace nvidiaProfileInspector.UI.Views
 
         private void Window_Closing(object sender, System.ComponentModel.CancelEventArgs e)
         {
+            if (!_viewModel.ConfirmPendingChanges())
+            {
+                e.Cancel = true;
+                return;
+            }
+
             try { _warmupCts?.Cancel(); } catch { }
             _themeManager.ThemeChanged -= OnThemeChanged;
             SettingsListView.SelectionChanged -= SettingsListView_SelectionChanged;
@@ -532,11 +538,12 @@ namespace nvidiaProfileInspector.UI.Views
                 if (string.IsNullOrWhiteSpace(report))
                 {
                     if (showSuccessNotification)
-                        _viewModel.ShowSnackbar("Profile(s) imported successfully!", "Success");
+                        _viewModel.ShowImportResult("Profile(s) imported successfully!", "Success");
                 }
                 else
                 {
                     MessageBoxViewModel.Show($"Some profile(s) could not be imported!\r\n\r\n{report}", "Warning", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    _viewModel.ShowImportResult("Import finished with errors.", "Warning");
                 }
             }
             catch (Exception ex)
@@ -564,53 +571,6 @@ namespace nvidiaProfileInspector.UI.Views
             {
                 _viewModel.RemoveApplication(app);
             }
-        }
-
-        private void ModifiedProfilesCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
-        {
-            if (sender is ComboBox combo && combo.SelectedItem is ModifiedProfileItem profile && combo.IsDropDownOpen)
-            {
-                _viewModel.SelectProfile(profile.ProfileName);
-                combo.SelectedIndex = -1;
-            }
-        }
-
-        private void ModifiedProfilesCombo_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
-        {
-            if (e.Key != System.Windows.Input.Key.Enter
-                || sender is not ComboBox combo
-                || !combo.IsDropDownOpen)
-            {
-                return;
-            }
-
-            var focusedProfile = GetFocusedModifiedProfileItem() ?? combo.SelectedItem as ModifiedProfileItem;
-            if (focusedProfile == null)
-            {
-                return;
-            }
-
-            e.Handled = true;
-            combo.IsDropDownOpen = false;
-            _viewModel.SelectProfile(focusedProfile.ProfileName);
-            combo.SelectedIndex = -1;
-        }
-
-        private ModifiedProfileItem GetFocusedModifiedProfileItem()
-        {
-            DependencyObject current = Keyboard.FocusedElement as DependencyObject;
-
-            while (current != null)
-            {
-                if (current is ComboBoxItem comboBoxItem && comboBoxItem.DataContext is ModifiedProfileItem profile)
-                {
-                    return profile;
-                }
-
-                current = VisualTreeHelper.GetParent(current);
-            }
-
-            return null;
         }
 
         private void ExportButton_Click(object sender, RoutedEventArgs e)

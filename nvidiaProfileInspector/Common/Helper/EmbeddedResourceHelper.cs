@@ -21,11 +21,5 @@ namespace nvidiaProfileInspector.Common
             return null;
         }
 
-        public static string[] GetFileResources()
-        {
-            var assembly = Assembly.GetExecutingAssembly();
-            return assembly.GetManifestResourceNames();
-        }
-
     }
 }

@@ -79,6 +79,7 @@
             MaxHeight="380"
             Background="Transparent"
             BorderThickness="0"
+            HorizontalContentAlignment="Stretch"
             ItemsSource="{Binding ModifiedSettingsSnapshot}"
             ScrollViewer.HorizontalScrollBarVisibility="Disabled">
             <ListBox.ItemTemplate>
@@ -106,8 +107,14 @@
                                     Margin="0,2,0,0"
                                     FontSize="11"
                                     Foreground="{DynamicResource TextSecondaryBrush}"
-                                    Text="{Binding SelectedValue}"
-                                    TextTrimming="CharacterEllipsis" />
+                                    TextWrapping="Wrap">
+                                    <Run Text="{Binding OldValueText, Mode=OneWay}" />
+                                    <Run Text="→" />
+                                    <Run
+                                        FontWeight="SemiBold"
+                                        Foreground="{DynamicResource NvidiaGreenBrush}"
+                                        Text="{Binding SelectedValue, Mode=OneWay}" />
+                                </TextBlock>
                             </StackPanel>
                             <Button
                                 Grid.Column="1"

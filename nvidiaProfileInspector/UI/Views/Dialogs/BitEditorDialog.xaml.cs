@@ -57,11 +57,6 @@ namespace nvidiaProfileInspector.UI.Views.Dialogs
             }
         }
 
-        private void Minimize_Click(object sender, RoutedEventArgs e)
-        {
-            SystemCommands.MinimizeWindow(this);
-        }
-
         private void BitsListView_Loaded(object sender, RoutedEventArgs e)
         {
             _bitsScrollViewer = FindVisualChild<ScrollViewer>(BitsListView);

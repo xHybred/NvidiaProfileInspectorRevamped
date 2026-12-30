@@ -105,97 +105,7 @@
         </Setter>
     </Style>
 
-    <Style
-        x:Key="ToolBarSeparatorStyle"
-        BasedOn="{StaticResource {x:Type Separator}}"
-        TargetType="Separator">
-        <Setter Property="Background" Value="{DynamicResource ControlBorderHoverBrush}" />
-        <Setter Property="Width" Value="1" />
-        <Setter Property="Height" Value="16" />
-        <Setter Property="Margin" Value="8,0,12,0" />
-        <Setter Property="VerticalAlignment" Value="Center" />
-    </Style>
-
     <!--  Badge Styles  -->
-    <Style x:Key="BadgeButtonStyle" TargetType="Button">
-        <Setter Property="Background" Value="{DynamicResource ModifiedSettingBackgroundBrush}" />
-        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource NvidiaGreenBrush}" />
-        <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="Padding" Value="12,6" />
-        <Setter Property="Margin" Value="4,2" />
-        <Setter Property="FontSize" Value="12" />
-        <Setter Property="Cursor" Value="Hand" />
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="Button">
-                    <Border
-                        x:Name="border"
-                        Padding="{TemplateBinding Padding}"
-                        Background="{TemplateBinding Background}"
-                        BorderBrush="{TemplateBinding BorderBrush}"
-                        BorderThickness="{TemplateBinding BorderThickness}"
-                        CornerRadius="14">
-                        <StackPanel Orientation="Horizontal">
-                            <ContentPresenter VerticalAlignment="Center" />
-                            <TextBlock
-                                Margin="8,0,0,0"
-                                FontWeight="Bold"
-                                Foreground="{DynamicResource TextSecondaryBrush}"
-                                Text="×"
-                                Visibility="{Binding DataContext.RemoveApplicationCommand, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibilityConverter}}" />
-                        </StackPanel>
-                    </Border>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="border" Property="Background" Value="{DynamicResource ErrorBrush}" />
-                            <Setter Property="BorderBrush" Value="{DynamicResource ErrorBrush}" />
-                            <Setter Property="Foreground" Value="White" />
-                        </Trigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
-
-    <Style x:Key="BadgeAddButtonStyle" TargetType="Button">
-        <Setter Property="Background" Value="Transparent" />
-        <Setter Property="Foreground" Value="{DynamicResource NvidiaGreenBrush}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource NvidiaGreenBrush}" />
-        <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="Padding" Value="12,6" />
-        <Setter Property="Margin" Value="4,2" />
-        <Setter Property="FontSize" Value="12" />
-        <Setter Property="FontWeight" Value="SemiBold" />
-        <Setter Property="Cursor" Value="Hand" />
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="Button">
-                    <Border
-                        x:Name="border"
-                        Padding="{TemplateBinding Padding}"
-                        Background="{TemplateBinding Background}"
-                        BorderBrush="{TemplateBinding BorderBrush}"
-                        BorderThickness="{TemplateBinding BorderThickness}"
-                        CornerRadius="14">
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock
-                                Margin="0,0,6,0"
-                                FontWeight="Bold"
-                                Text="+" />
-                            <ContentPresenter VerticalAlignment="Center" />
-                        </StackPanel>
-                    </Border>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="border" Property="Background" Value="{DynamicResource NvidiaGreenBrush}" />
-                            <Setter Property="Foreground" Value="#000000" />
-                        </Trigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
 
     <Style x:Key="StatusChipButtonStyle" TargetType="Button">
         <Setter Property="Background" Value="{DynamicResource Layer3BackgroundBrush}" />
@@ -272,8 +182,21 @@
                         BorderBrush="{TemplateBinding BorderBrush}"
                         BorderThickness="{TemplateBinding BorderThickness}"
                         CornerRadius="{StaticResource OverlayCornerRadius}">
-                        <StackPanel Margin="0,2" IsItemsHost="True" />
+                        <StackPanel Margin="0,2" Grid.IsSharedSizeScope="True" IsItemsHost="True" />
                     </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style x:Key="{x:Static MenuItem.SeparatorStyleKey}" TargetType="Separator">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Separator">
+                    <Border
+                        Height="1"
+                        Margin="8,4"
+                        Background="{DynamicResource ControlBorderBrush}" />
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
@@ -283,6 +206,7 @@
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
         <Setter Property="Padding" Value="12,8" />
+        <Setter Property="Cursor" Value="Hand" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="MenuItem">
@@ -315,11 +239,45 @@
                                 VerticalAlignment="Center"
                                 Foreground="{DynamicResource TextSecondaryBrush}"
                                 Text="{TemplateBinding InputGestureText}" />
+                            <Path
+                                x:Name="SubmenuArrow"
+                                Grid.Column="2"
+                                Margin="20,0,0,0"
+                                HorizontalAlignment="Right"
+                                VerticalAlignment="Center"
+                                Data="M0,0 L4,4 L0,8 Z"
+                                Fill="{DynamicResource TextSecondaryBrush}"
+                                Visibility="Collapsed" />
+                            <Popup
+                                x:Name="PART_Popup"
+                                AllowsTransparency="True"
+                                Focusable="False"
+                                HorizontalOffset="8"
+                                IsOpen="{Binding IsSubmenuOpen, RelativeSource={RelativeSource TemplatedParent}}"
+                                Placement="Right"
+                                VerticalOffset="-12">
+                                <Border
+                                    Padding="4"
+                                    Background="{DynamicResource Layer3BackgroundBrush}"
+                                    BorderBrush="{DynamicResource ControlBorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="{StaticResource OverlayCornerRadius}">
+                                    <ScrollViewer MaxHeight="420" VerticalScrollBarVisibility="Auto">
+                                        <StackPanel Margin="0,2" Grid.IsSharedSizeScope="True" IsItemsHost="True" />
+                                    </ScrollViewer>
+                                </Border>
+                            </Popup>
                         </Grid>
                     </Border>
                     <ControlTemplate.Triggers>
+                        <Trigger Property="Role" Value="SubmenuHeader">
+                            <Setter TargetName="SubmenuArrow" Property="Visibility" Value="Visible" />
+                        </Trigger>
                         <Trigger Property="IsHighlighted" Value="True">
-                            <Setter TargetName="border" Property="Background" Value="{DynamicResource ControlBorderBrush}" />
+                            <Setter TargetName="border" Property="Background" Value="{DynamicResource ControlBorderHoverBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="border" Property="Opacity" Value="0.55" />
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter Property="Opacity" Value="0.4" />
@@ -331,60 +289,6 @@
     </Style>
 
     <!--  DataGrid Style  -->
-    <Style x:Key="DarkDataGridStyle" TargetType="DataGrid">
-        <Setter Property="Background" Value="{DynamicResource WindowBackgroundBrush}" />
-        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderBrush}" />
-        <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="RowBackground" Value="Transparent" />
-        <Setter Property="AlternatingRowBackground" Value="{DynamicResource ListViewAlternatingRowBrush}" />
-        <Setter Property="GridLinesVisibility" Value="None" />
-        <Setter Property="HorizontalGridLinesBrush" Value="{DynamicResource ControlBorderBrush}" />
-        <Setter Property="VerticalGridLinesBrush" Value="{DynamicResource ControlBorderBrush}" />
-        <Setter Property="HeadersVisibility" Value="Column" />
-    </Style>
-
-    <Style x:Key="DarkDataGridColumnHeaderStyle" TargetType="DataGridColumnHeader">
-        <Setter Property="Background" Value="{DynamicResource Layer1BackgroundBrush}" />
-        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
-        <Setter Property="Padding" Value="12,8" />
-        <Setter Property="FontWeight" Value="SemiBold" />
-        <Setter Property="HorizontalContentAlignment" Value="Left" />
-        <Setter Property="BorderThickness" Value="0,0,0,1" />
-        <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderBrush}" />
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="DataGridColumnHeader">
-                    <Border
-                        Padding="{TemplateBinding Padding}"
-                        Background="{TemplateBinding Background}"
-                        BorderBrush="{TemplateBinding BorderBrush}"
-                        BorderThickness="{TemplateBinding BorderThickness}">
-                        <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" />
-                    </Border>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
-
-    <Style x:Key="DarkDataGridCellStyle" TargetType="DataGridCell">
-        <Setter Property="Padding" Value="12,8" />
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="DataGridCell">
-                    <Border Padding="{TemplateBinding Padding}" Background="{TemplateBinding Background}">
-                        <ContentPresenter VerticalAlignment="Center" />
-                    </Border>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-        <Style.Triggers>
-            <Trigger Property="IsSelected" Value="True">
-                <Setter Property="Background" Value="{DynamicResource NvidiaGreenBrush}" />
-                <Setter Property="Foreground" Value="#000000" />
-            </Trigger>
-        </Style.Triggers>
-    </Style>
 
     <!--  ListBox Style  -->
     <Style x:Key="DarkListBoxStyle" TargetType="ListBox">

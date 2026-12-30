@@ -3,10 +3,7 @@ using nvidiaProfileInspector.Common.Meta;
 using nvidiaProfileInspector.Native.NVAPI2;
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
-using System.IO;
 using System.Linq;
-using System.Text.RegularExpressions;
 using nvw = nvidiaProfileInspector.Native.NVAPI2.NvapiDrsWrapper;
 
 namespace nvidiaProfileInspector.Common
@@ -24,111 +21,10 @@ namespace nvidiaProfileInspector.Common
         private List<uint> InitBaseProfileSettingIds()
         {
             return DrsSession((hSession) =>
-            {
-                var hBaseProfile = GetProfileHandle(hSession, "");
-                var baseProfileSettings = GetProfileSettings(hSession, hBaseProfile);
-
-                return baseProfileSettings.Select(x => x.settingId).ToList();
-            });
+                GetProfileSettings(hSession, GetProfileHandle(hSession, "")).Select(x => x.settingId).ToList());
         }
 
         private readonly List<uint> _baseProfileSettingIds;
-
-        private string GetDrsProgramPath()
-        {
-            var nvidiaInstallerFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"NVIDIA Corporation\Installer2");
-            var driverFolders = Directory.EnumerateDirectories(nvidiaInstallerFolder, "Display.Driver.*");
-            foreach (var folder in driverFolders)
-            {
-                var fiDbInstaller = new FileInfo(Path.Combine(folder, "dbInstaller.exe"));
-                if (!fiDbInstaller.Exists) continue;
-
-                var fviDbInstaller = FileVersionInfo.GetVersionInfo(fiDbInstaller.FullName);
-
-                var fileversion = fviDbInstaller.FileVersion.Replace(".", "");
-                var driverver = DriverVersion.ToString().Replace(",", "").Replace(".", "");
-
-                if (fileversion.EndsWith(driverver))
-                    return fiDbInstaller.DirectoryName;
-            }
-
-            string sys32Path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), @"drivers\NVIDIA Corporation\Drs\dbInstaller.exe");
-
-            if (File.Exists(sys32Path))
-                return sys32Path;
-
-            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
-                @"NVIDIA Corporation\Drs");
-        }
-
-        private void RunDrsInitProcess()
-        {
-            var drsPath = GetDrsProgramPath();
-
-            var si = new ProcessStartInfo();
-            si.UseShellExecute = true;
-            si.WorkingDirectory = drsPath;
-            si.Arguments = "-init";
-            si.FileName = Path.Combine(drsPath, "dbInstaller.exe");
-            if (!AdminHelper.IsAdmin)
-                si.Verb = "runas";
-            var p = Process.Start(si);
-            p.WaitForExit();
-        }
-
-        public void DeleteAllProfilesHard()
-        {
-            var tmpFile = TempFile.GetTempFileName();
-            try
-            {
-                File.WriteAllText(tmpFile, "BaseProfile \"Base Profile\"\r\nSelectedGlobalProfile \"Base Profile\"\r\nProfile \"Base Profile\"\r\nShowOn All\r\nProfileType Global\r\nEndProfile\r\n");
-
-                DrsSession((hSession) =>
-                {
-                    LoadSettingsFileEx(hSession, tmpFile);
-                    SaveSettings(hSession);
-                }, forceNonGlobalSession: true, preventLoadSettings: true);
-            }
-            finally
-            {
-                if (File.Exists(tmpFile))
-                    File.Delete(tmpFile);
-            }
-
-        }
-
-        public void DeleteProfileHard(string profileName)
-        {
-            var tmpFileName = TempFile.GetTempFileName();
-
-            try
-            {
-                var tmpFileContent = "";
-
-                DrsSession((hSession) =>
-                {
-                    SaveSettingsFileEx(hSession, tmpFileName);
-                    tmpFileContent = File.ReadAllText(tmpFileName);
-                    string pattern = "(?<rpl>\nProfile\\s\"" + Regex.Escape(profileName) + "\".*?EndProfile.*?\n)";
-                    tmpFileContent = Regex.Replace(tmpFileContent, pattern, "", RegexOptions.Singleline);
-                    File.WriteAllText(tmpFileName, tmpFileContent);
-                });
-
-                if (tmpFileContent != "")
-                {
-                    DrsSession((hSession) =>
-                    {
-                        LoadSettingsFileEx(hSession, tmpFileName);
-                        SaveSettings(hSession);
-                    });
-                }
-            }
-            finally
-            {
-                if (File.Exists(tmpFileName))
-                    File.Delete(tmpFileName);
-            }
-        }
 
         public void DeleteProfile(string profileName)
         {
@@ -152,7 +48,7 @@ namespace nvidiaProfileInspector.Common
                         DeleteApplication(hSession, hProfile, app);
                     }
 
-                    var nvRes = nvw.Instance.DRS_DeleteProfile(hSession, hProfile);
+                    var nvRes = DeleteProfile(hSession, hProfile);
                     if (nvRes != NvAPI_Status.NVAPI_OK)
                         throw new NvapiException("DRS_DeleteProfile", nvRes);
 
@@ -185,7 +81,7 @@ namespace nvidiaProfileInspector.Common
 
         public int GetTotalProfileCount()
         {
-            return DrsSession((hSession) => EnumProfileHandles(hSession).Count);
+            return DrsSession((hSession) => GetProfileCount(hSession));
         }
 
         public List<string> GetProfileNames(ref string baseProfileName)
@@ -228,20 +124,6 @@ namespace nvidiaProfileInspector.Common
 
                 if (applicationName != null)
                     AddApplication(hSession, hProfile, applicationName);
-
-                SaveSettings(hSession);
-            });
-        }
-
-        public void ResetAllProfilesInternal()
-        {
-            RunDrsInitProcess();
-
-            DrsSession((hSession) =>
-            {
-                var nvRes = nvw.Instance.DRS_RestoreAllDefaults(hSession);
-                if (nvRes != NvAPI_Status.NVAPI_OK)
-                    throw new NvapiException("DRS_RestoreAllDefaults", nvRes);
 
                 SaveSettings(hSession);
             });
@@ -322,67 +204,7 @@ namespace nvidiaProfileInspector.Common
             removeFromModified = tmpRemoveFromModified;
         }
 
-        public void DeleteValue(string profileName, uint settingId, out bool removeFromModified)
-        {
-            var tmpRemoveFromModified = false;
-
-            DrsSession((hSession) =>
-            {
-                var hProfile = GetProfileHandle(hSession, profileName);
-
-                if (hProfile != IntPtr.Zero)
-                {
-                    int dropCount = 0;
-                    var settings = GetProfileSettings(hSession, hProfile);
-                    foreach (var setting in settings)
-                    {
-                        if (setting.settingId != settingId) continue;
-
-                        if (setting.settingLocation == NVDRS_SETTING_LOCATION.NVDRS_CURRENT_PROFILE_LOCATION)
-                        {
-                            if (nvw.Instance.DRS_DeleteProfileSetting(hSession, hProfile, setting.settingId) == NvAPI_Status.NVAPI_OK)
-                            {
-                                dropCount++;
-                                break;
-                            }
-                        }
-                    }
-                    tmpRemoveFromModified = (dropCount == 0);
-                    SaveSettings(hSession);
-                }
-            });
-
-            removeFromModified = tmpRemoveFromModified;
-        }
-
-        public uint GetDwordValueFromProfile(string profileName, uint settingId, bool returnDefaultValue = false, bool forceDedicatedScope = false)
-        {
-            return DrsSession((hSession) =>
-            {
-                var hProfile = GetProfileHandle(hSession, profileName);
-
-                var dwordValue = ReadDwordValue(hSession, hProfile, settingId);
-
-                if (dwordValue != null)
-                    return dwordValue.Value;
-                else if (returnDefaultValue)
-                    return meta.GetSettingMeta(settingId).DefaultDwordValue;
-
-                throw new NvapiException("DRS_GetSetting", NvAPI_Status.NVAPI_SETTING_NOT_FOUND);
-            });
-        }
-
-        public void SetDwordValueToProfile(string profileName, uint settingId, uint dwordValue)
-        {
-            DrsSession((hSession) =>
-            {
-                var hProfile = GetProfileHandle(hSession, profileName);
-                StoreDwordValue(hSession, hProfile, settingId, dwordValue);
-                SaveSettings(hSession);
-            });
-        }
-
-        public int StoreSettingsToProfile(string profileName, List<KeyValuePair<uint, string>> settings)
+        public void StoreSettingsToProfile(string profileName, List<KeyValuePair<uint, string>> settings)
         {
             DrsSession((hSession) =>
             {
@@ -391,155 +213,68 @@ namespace nvidiaProfileInspector.Common
                 foreach (var setting in settings)
                 {
                     var settingMeta = meta.GetSettingMeta(setting.Key);
-                    var settingType = settingMeta.SettingType;
+                    var settingType = settingMeta.SettingType ?? NVDRS_SETTING_TYPE.NVDRS_DWORD_TYPE;
+                    var value = new NVDRS_SETTING_UNION();
 
-                    if (settingType == NVDRS_SETTING_TYPE.NVDRS_DWORD_TYPE)
+                    switch (settingType)
                     {
-                        var dword = DrsUtil.ParseDwordSettingValue(settingMeta, setting.Value);
-                        StoreDwordValue(hSession, hProfile, setting.Key, dword);
+                        case NVDRS_SETTING_TYPE.NVDRS_DWORD_TYPE:
+                            value.dwordValue = DrsUtil.ParseDwordSettingValue(settingMeta, setting.Value);
+                            break;
+                        case NVDRS_SETTING_TYPE.NVDRS_QWORD_TYPE:
+                            value.qwordValue = DrsUtil.ParseQwordSettingValue(settingMeta, setting.Value);
+                            break;
+                        case NVDRS_SETTING_TYPE.NVDRS_WSTRING_TYPE:
+                            value.stringValue = DrsUtil.ParseStringSettingValue(settingMeta, setting.Value);
+                            break;
+                        case NVDRS_SETTING_TYPE.NVDRS_BINARY_TYPE:
+                            value.binaryValue = DrsUtil.ParseBinarySettingValue(settingMeta, setting.Value);
+                            break;
+                        default:
+                            continue;
                     }
-                    else if (settingType == NVDRS_SETTING_TYPE.NVDRS_QWORD_TYPE)
-                    {
-                        var qword = DrsUtil.ParseQwordSettingValue(settingMeta, setting.Value);
-                        StoreQwordValue(hSession, hProfile, setting.Key, qword);
-                    }
-                    else if (settingType == NVDRS_SETTING_TYPE.NVDRS_WSTRING_TYPE)
-                    {
-                        var str = DrsUtil.ParseStringSettingValue(settingMeta, setting.Value);
-                        StoreStringValue(hSession, hProfile, setting.Key, str);
-                    }
-                    else if (settingType == NVDRS_SETTING_TYPE.NVDRS_BINARY_TYPE)
-                    {
-                        var bin = DrsUtil.ParseBinarySettingValue(settingMeta, setting.Value);
-                        StoreBinaryValue(hSession, hProfile, setting.Key, bin);
-                    }
+
+                    StoreValue(hSession, hProfile, setting.Key, settingType, value);
                 }
 
                 SaveSettings(hSession);
             });
-
-            return 0;
         }
-
 
         private SettingItem CreateSettingItem(NVDRS_SETTING setting, bool useDefault = false)
         {
-            // Never mutate the meta returned here: it's a cached instance shared with the
-            // view models. Forcing all four value lists non-null made every setting look
-            // like a DWORD to the type checks downstream (the lookup helpers in DrsUtil
-            // are null-tolerant anyway).
+            // The meta is a cached instance shared with the view models: never change it here.
             var settingMeta = meta.GetSettingMeta(setting.settingId);
-
-            var settingState = SettingState.NotAssiged;
+            var isPredefined = setting.isCurrentPredefined == 1 && setting.isPredefinedValid == 1;
+            var isInProfile = setting.settingLocation == NVDRS_SETTING_LOCATION.NVDRS_CURRENT_PROFILE_LOCATION;
+            var value = isPredefined ? setting.predefinedValue : setting.currentValue;
+            var predefinedState = isInProfile ? SettingState.NvidiaSetting : SettingState.GlobalSetting;
             string valueRaw = "";
             string valueText = "";
 
-            if (settingMeta.SettingType == NVDRS_SETTING_TYPE.NVDRS_DWORD_TYPE)
+            switch (settingMeta.SettingType)
             {
-                if (useDefault)
-                {
-                    valueRaw = DrsUtil.GetDwordString(settingMeta.DefaultDwordValue);
-                    valueText = DrsUtil.GetDwordSettingValueName(settingMeta, settingMeta.DefaultDwordValue);
-                }
-                else if (setting.isCurrentPredefined == 1 && setting.isPredefinedValid == 1)
-                {
-                    valueRaw = DrsUtil.GetDwordString(setting.predefinedValue.dwordValue);
-                    valueText = DrsUtil.GetDwordSettingValueName(settingMeta, setting.predefinedValue.dwordValue);
-
-                    if (setting.settingLocation == NVDRS_SETTING_LOCATION.NVDRS_CURRENT_PROFILE_LOCATION)
-                        settingState = SettingState.NvidiaSetting;
-                    else
-                        settingState = SettingState.GlobalSetting;
-                }
-                else
-                {
-                    valueRaw = DrsUtil.GetDwordString(setting.currentValue.dwordValue);
-                    valueText = DrsUtil.GetDwordSettingValueName(settingMeta, setting.currentValue.dwordValue);
-
-                    if (setting.settingLocation == NVDRS_SETTING_LOCATION.NVDRS_CURRENT_PROFILE_LOCATION)
-                        settingState = SettingState.UserdefinedSetting;
-                    else
-                        settingState = SettingState.GlobalSetting;
-                }
-            }
-
-            if (settingMeta.SettingType == NVDRS_SETTING_TYPE.NVDRS_QWORD_TYPE)
-            {
-                if (useDefault)
-                {
-                    valueRaw = DrsUtil.GetQwordString(settingMeta.DefaultQwordValue);
-                    valueText = DrsUtil.GetQwordSettingValueName(settingMeta, settingMeta.DefaultQwordValue);
-                }
-                else if (setting.isCurrentPredefined == 1 && setting.isPredefinedValid == 1)
-                {
-                    valueRaw = DrsUtil.GetQwordString(setting.predefinedValue.qwordValue);
-                    valueText = DrsUtil.GetQwordSettingValueName(settingMeta, setting.predefinedValue.qwordValue);
-
-                    if (setting.settingLocation == NVDRS_SETTING_LOCATION.NVDRS_CURRENT_PROFILE_LOCATION)
-                        settingState = SettingState.NvidiaSetting;
-                    else
-                        settingState = SettingState.GlobalSetting;
-                }
-                else
-                {
-                    valueRaw = DrsUtil.GetQwordString(setting.currentValue.qwordValue);
-                    valueText = DrsUtil.GetQwordSettingValueName(settingMeta, setting.currentValue.qwordValue);
-
-                    if (setting.settingLocation == NVDRS_SETTING_LOCATION.NVDRS_CURRENT_PROFILE_LOCATION)
-                        settingState = SettingState.UserdefinedSetting;
-                    else
-                        settingState = SettingState.GlobalSetting;
-                }
-            }
-
-            if (settingMeta.SettingType == NVDRS_SETTING_TYPE.NVDRS_WSTRING_TYPE)
-            {
-                if (useDefault)
-                {
-                    valueRaw = settingMeta.DefaultStringValue;
-                    valueText = DrsUtil.GetStringSettingValueName(settingMeta, settingMeta.DefaultStringValue);
-                }
-                else if (setting.isCurrentPredefined == 1 && setting.isPredefinedValid == 1)
-                {
-                    valueRaw = setting.predefinedValue.stringValue;
-                    valueText = DrsUtil.GetStringSettingValueName(settingMeta, setting.predefinedValue.stringValue);
-                    settingState = SettingState.NvidiaSetting;
-                }
-                else
-                {
-                    valueRaw = setting.currentValue.stringValue;
-                    valueText = DrsUtil.GetStringSettingValueName(settingMeta, setting.currentValue.stringValue);
-
-                    if (setting.settingLocation == NVDRS_SETTING_LOCATION.NVDRS_CURRENT_PROFILE_LOCATION)
-                        settingState = SettingState.UserdefinedSetting;
-                    else
-                        settingState = SettingState.GlobalSetting;
-                }
-            }
-
-            if (settingMeta.SettingType == NVDRS_SETTING_TYPE.NVDRS_BINARY_TYPE)
-            {
-                if (useDefault)
-                {
-                    valueRaw = DrsUtil.GetBinaryString(settingMeta.DefaultBinaryValue);
-                    valueText = DrsUtil.GetBinarySettingValueName(settingMeta, settingMeta.DefaultBinaryValue);
-                }
-                else if (setting.isCurrentPredefined == 1 && setting.isPredefinedValid == 1)
-                {
-                    valueRaw = DrsUtil.GetBinaryString(setting.predefinedValue.binaryValue);
-                    valueText = DrsUtil.GetBinarySettingValueName(settingMeta, setting.predefinedValue.binaryValue);
-                    settingState = SettingState.NvidiaSetting;
-                }
-                else
-                {
-                    valueRaw = DrsUtil.GetBinaryString(setting.currentValue.binaryValue);
-                    valueText = DrsUtil.GetBinarySettingValueName(settingMeta, setting.currentValue.binaryValue);
-
-                    if (setting.settingLocation == NVDRS_SETTING_LOCATION.NVDRS_CURRENT_PROFILE_LOCATION)
-                        settingState = SettingState.UserdefinedSetting;
-                    else
-                        settingState = SettingState.GlobalSetting;
-                }
+                case NVDRS_SETTING_TYPE.NVDRS_DWORD_TYPE:
+                    var dword = useDefault ? settingMeta.DefaultDwordValue : value.dwordValue;
+                    valueRaw = DrsUtil.GetDwordString(dword);
+                    valueText = DrsUtil.GetDwordSettingValueName(settingMeta, dword);
+                    break;
+                case NVDRS_SETTING_TYPE.NVDRS_QWORD_TYPE:
+                    var qword = useDefault ? settingMeta.DefaultQwordValue : value.qwordValue;
+                    valueRaw = DrsUtil.GetQwordString(qword);
+                    valueText = DrsUtil.GetQwordSettingValueName(settingMeta, qword);
+                    break;
+                case NVDRS_SETTING_TYPE.NVDRS_WSTRING_TYPE:
+                    valueRaw = useDefault ? settingMeta.DefaultStringValue : value.stringValue;
+                    valueText = DrsUtil.GetStringSettingValueName(settingMeta, valueRaw);
+                    predefinedState = SettingState.NvidiaSetting;
+                    break;
+                case NVDRS_SETTING_TYPE.NVDRS_BINARY_TYPE:
+                    var binary = useDefault ? settingMeta.DefaultBinaryValue : value.binaryValue;
+                    valueRaw = DrsUtil.GetBinaryString(binary);
+                    valueText = DrsUtil.GetBinarySettingValueName(settingMeta, binary);
+                    predefinedState = SettingState.NvidiaSetting;
+                    break;
             }
 
             return new SettingItem()
@@ -550,7 +285,10 @@ namespace nvidiaProfileInspector.Common
                 AlternateNames = settingMeta.AlternateNames,
                 ValueRaw = valueRaw,
                 ValueText = valueText,
-                State = settingState,
+                State = useDefault ? SettingState.NotAssiged
+                    : isPredefined ? predefinedState
+                    : isInProfile ? SettingState.UserdefinedSetting
+                    : SettingState.GlobalSetting,
                 SettingType = settingMeta.SettingType ?? NVDRS_SETTING_TYPE.NVDRS_DWORD_TYPE,
                 IsStringValue = settingMeta.SettingType == NVDRS_SETTING_TYPE.NVDRS_WSTRING_TYPE,
                 IsApiExposed = settingMeta.IsApiExposed,
@@ -558,6 +296,57 @@ namespace nvidiaProfileInspector.Common
             };
         }
 
+        /// <summary>Ignores errors: the first real use reports them.</summary>
+        public void PreloadProfiles()
+        {
+            try
+            {
+                DrsSession((hSession) => EnumProfileHandles(hSession));
+            }
+            catch (NvapiException)
+            {
+            }
+        }
+
+        public SettingItem GetSettingItem(string profileName, uint settingId)
+        {
+            return DrsSession((hSession) => ReadSettingItem(hSession, GetProfileHandle(hSession, profileName), settingId));
+        }
+
+        private SettingItem ReadSettingItem(IntPtr hSession, IntPtr hProfile, uint settingId)
+        {
+            var setting = ReadSetting(hSession, hProfile, settingId);
+            return setting != null
+                ? CreateSettingItem(setting.Value)
+                : CreateSettingItem(new NVDRS_SETTING() { settingId = settingId }, true);
+        }
+
+        public void GetReferenceValues(string profileName, uint settingId, out string globalValue, out string nvidiaValue)
+        {
+            string global = null;
+            string nvidia = null;
+            DrsSession((hSession) =>
+            {
+                var hGlobal = GetProfileHandle(hSession, null);
+                global = ReadSettingItem(hSession, hGlobal, settingId).ValueText;
+                nvidia = ReadPredefinedValue(hSession, GetProfileHandle(hSession, profileName), settingId)
+                    ?? ReadPredefinedValue(hSession, hGlobal, settingId)
+                    ?? CreateSettingItem(new NVDRS_SETTING() { settingId = settingId }, true).ValueText;
+            });
+            globalValue = global;
+            nvidiaValue = nvidia;
+        }
+
+        private string ReadPredefinedValue(IntPtr hSession, IntPtr hProfile, uint settingId)
+        {
+            var setting = ReadSetting(hSession, hProfile, settingId);
+            if (setting == null || setting.Value.isPredefinedValid != 1)
+                return null;
+
+            var predefined = setting.Value;
+            predefined.isCurrentPredefined = 1;
+            return CreateSettingItem(predefined).ValueText;
+        }
 
         public List<SettingItem> GetSettingsForProfile(string profileName, bool showActiveFromDisabledSources, ref Dictionary<string, string> applications)
         {
@@ -570,7 +359,7 @@ namespace nvidiaProfileInspector.Common
             if (showActiveFromDisabledSources)
                 settingIds.AddRange(_baseProfileSettingIds);
 
-            settingIds = settingIds.Distinct().ToList();
+            var listedIds = new HashSet<uint> { 0 };
 
             applications = DrsSession((hSession) =>
             {
@@ -578,49 +367,28 @@ namespace nvidiaProfileInspector.Common
 
                 if (showActiveFromDisabledSources)
                 {
-                    var profileSettings = GetProfileSettings(hSession, hProfile);
-                    foreach (var profileSetting in profileSettings)
+                    foreach (var profileSetting in GetProfileSettings(hSession, hProfile))
                     {
                         result.Add(CreateSettingItem(profileSetting));
-
-                        if (settingIds.Contains(profileSetting.settingId))
-                            settingIds.Remove(profileSetting.settingId);
+                        listedIds.Add(profileSetting.settingId);
                     }
                 }
 
                 foreach (var settingId in settingIds)
                 {
-                    if (settingId == 0) continue;
-
-                    var setting = ReadSetting(hSession, hProfile, settingId);
-                    if (setting != null)
-                        result.Add(CreateSettingItem(setting.Value));
-                    else
-                    {
-                        var dummySetting = new NVDRS_SETTING() { settingId = settingId };
-                        result.Add(CreateSettingItem(dummySetting, true));
-                    }
+                    if (listedIds.Add(settingId))
+                        result.Add(ReadSettingItem(hSession, hProfile, settingId));
                 }
 
                 return GetProfileApplications(hSession, hProfile)
-                    .Select(x => Tuple.Create(x.appName, GetApplicationFingerprint(x))).ToDictionary(x => x.Item2, x => x.Item1);
+                    .ToDictionary(GetApplicationFingerprint, x => x.appName);
 
             });
 
             return result.OrderBy(x => x.SettingText).ThenBy(x => x.GroupName).ToList();
         }
 
-        public void AddApplication(string profileName, string applicationName)
-        {
-            DrsSession((hSession) =>
-            {
-                var hProfile = GetProfileHandle(hSession, profileName);
-                AddApplication(hSession, hProfile, applicationName);
-                SaveSettings(hSession);
-            });
-        }
-
-        public void AddApplication(string profileName, string applicationName, string fileInFolder)
+        public void AddApplication(string profileName, string applicationName, string fileInFolder = null)
         {
             DrsSession((hSession) =>
             {
