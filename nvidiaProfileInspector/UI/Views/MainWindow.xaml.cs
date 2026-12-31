@@ -219,6 +219,8 @@ namespace nvidiaProfileInspector.UI.Views
             await _viewModel.InitializeAsync(_disableInitialScan);
             UpdateSharedValueEditorPlacement();
             StartGamesWarmup();
+            if (App.JustUpdated)
+                Dialogs.DonateDialog.ShowUpdated(Common.Updates.AppUpdateService.GetCurrentVersion());
         }
 
         private void StartGamesWarmup()

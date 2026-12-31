@@ -1143,6 +1143,18 @@
                     </Grid>
                     <Button
                         Margin="4,0"
+                        Command="{Binding ShowDonateCommand}"
+                        Style="{StaticResource HeaderIconButtonStyle}"
+                        ToolTip="Donate">
+                        <Path
+                            Width="18"
+                            Height="18"
+                            Data="{DynamicResource IconHeart}"
+                            Fill="{DynamicResource TextSecondaryBrush}"
+                            Stretch="Uniform" />
+                    </Button>
+                    <Button
+                        Margin="4,0"
                         Command="{Binding ShowAboutCommand}"
                         Style="{StaticResource HeaderIconButtonStyle}"
                         ToolTip="About">

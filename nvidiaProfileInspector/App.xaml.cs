@@ -2,6 +2,7 @@ namespace nvidiaProfileInspector
 {
     using nvidiaProfileInspector.Common;
     using nvidiaProfileInspector.Common.Helper;
+    using nvidiaProfileInspector.Common.Updates;
     using nvidiaProfileInspector.Native.NVAPI2;
     using nvidiaProfileInspector.Native.WINAPI;
     using nvidiaProfileInspector.Services;
@@ -37,13 +38,18 @@ namespace nvidiaProfileInspector
 
         public static AppBootstrapper Bootstrapper => _bootstrapper;
 
+        public static bool JustUpdated { get; private set; }
+
         public App()
         {
             _startupOptions = ParseStartupOptions(Environment.GetCommandLineArgs().Skip(1));
 
             // The services take about as long as the app resources and the splash screen, so both load at once.
             if (_startupOptions.RequiresSingleInstanceMutex && TryAcquireSingleInstanceMutex())
+            {
+                JustUpdated = UserSettings.RecordRunningVersion(AppUpdateService.GetCurrentVersion());
                 _bootstrapperTask = Task.Run(() => HasCompatibleDriver(_startupOptions) ? CreateBootstrapper() : null);
+            }
 
             // Command line imports and exports write to the driver at once, so only the full app reads ahead.
             _bootstrapperTask?.ContinueWith(

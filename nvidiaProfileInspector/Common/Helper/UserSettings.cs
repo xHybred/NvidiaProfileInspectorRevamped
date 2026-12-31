@@ -56,6 +56,9 @@ namespace nvidiaProfileInspector.Common.Helper
 
         public int SettingsVersion { get; set; } = 0;
 
+        // Empty when the last build that ran didn't store its version yet.
+        public string LastVersion { get; set; } = "";
+
         public List<string> HiddenGameExes { get; set; } = new List<string>();
 
         public List<string> DisabledGameSources { get; set; } = new List<string>();
@@ -139,6 +142,32 @@ namespace nvidiaProfileInspector.Common.Helper
         public void SaveSettings()
         {
             XMLHelper<UserSettings>.SerializeToXmlFile(this, GetSettingsFilename(), Encoding.Unicode, true);
+        }
+
+        /// <summary>
+        /// Stores the running version. Returns true on the first start after an update.
+        /// Has to run before the first LoadSettings, which adds SettingsVersion to the file.
+        /// </summary>
+        public static bool RecordRunningVersion(Version current)
+        {
+            try
+            {
+                // The original Profile Inspector shares this file but never writes SettingsVersion.
+                var filename = GetSettingsFilename();
+                bool hadSettings = File.Exists(filename) && File.ReadAllText(filename).Contains("<SettingsVersion>");
+                var settings = LoadSettings();
+                bool known = Version.TryParse(settings.LastVersion, out var last);
+                if (known && last == current)
+                    return false;
+
+                settings.LastVersion = current.ToString();
+                settings.SaveSettings();
+                return hadSettings && (!known || last < current);
+            }
+            catch
+            {
+                return false;
+            }
         }
 
         private const int CurrentSettingsVersion = 2;

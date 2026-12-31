@@ -699,6 +699,7 @@ namespace nvidiaProfileInspector.UI.ViewModels
         public ICommand ToggleFavoriteCommand { get; private set; }
         public AsyncRelayCommand CheckUpdateCommand { get; private set; }
         public ICommand ShowAboutCommand { get; private set; }
+        public ICommand ShowDonateCommand { get; private set; }
         public ICommand ToggleAppearanceMenuCommand { get; private set; }
         public ICommand ToggleFilterMenuCommand { get; private set; }
         public ICommand ResetFilterDefaultsCommand { get; private set; }
@@ -903,6 +904,7 @@ namespace nvidiaProfileInspector.UI.ViewModels
             ToggleFavoriteCommand = new RelayCommand(ToggleFavorite);
             CheckUpdateCommand = new AsyncRelayCommand(CheckForUpdatesAsync);
             ShowAboutCommand = new RelayCommand(_ => ShowAbout());
+            ShowDonateCommand = new RelayCommand(_ => Views.Dialogs.DonateDialog.ShowDonate());
             ToggleAppearanceMenuCommand = new RelayCommand(_ => ToggleAppearanceMenu());
             ToggleFilterMenuCommand = new RelayCommand(_ => ToggleFilterMenu());
             ResetFilterDefaultsCommand = new RelayCommand(_ => ResetFilterDefaults());
