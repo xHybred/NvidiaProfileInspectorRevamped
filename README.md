@@ -21,6 +21,14 @@ Control Panel & NVIDIA App exposes is available here, plus the many hidden and u
 > This is a fork, not the original project. It shares the same purpose and driver database, but the UI,
 > setting organisation and feature set have diverged significantly.
 
+Everything I make is free. If this app helped you, you can say thanks with a donation on [Ko-fi](https://ko-fi.com/hybred) or [Patreon](https://www.patreon.com/c/Hybred). It goes toward the hardware, tools & games I test with.
+
+<p>
+  <a href="https://ko-fi.com/hybred"><img src="docs/images/donate-kofi.png" alt="Donate $5 on Ko-fi" height="44"></a>
+  &nbsp;
+  <a href="https://www.patreon.com/c/Hybred"><img src="docs/images/donate-patreon.png" alt="Support on Patreon" height="44"></a>
+</p>
+
 ---
 
 ## Why this fork exists
@@ -272,14 +280,6 @@ Thanks to everyone who reported bugs, documented settings and helped test releas
 
 MIT. See [LICENSE](LICENSE). Original work copyright (c) 2016 Orbmu2k.
 
-## Socials and support
+## Socials
 
-[Discord](https://discord.com/invite/dc74er8TJF) - [YouTube](https://www.youtube.com/c/Hybred) - [Twitter/X](https://x.com/TheHybred)
-
-This tool is free and always will be. If it saves you time, you can help cover the hardware, tools and games used for testing:
-
-<p align="center">
-  <a href="https://www.patreon.com/c/Hybred"><img src="docs/images/donate-patreon.png" alt="Support on Patreon" height="52"></a>
-  &nbsp;&nbsp;
-  <a href="https://ko-fi.com/hybred"><img src="docs/images/donate-kofi.png" alt="Buy me a Ko-fi" height="52"></a>
-</p>
+[Discord](https://discord.com/invite/dc74er8TJF) - [YouTube](https://www.youtube.com/c/Hybred) - [Twitter/X](https://x.com/TheHybred) - [Ko-fi](https://ko-fi.com/hybred) - [Patreon](https://www.patreon.com/c/Hybred)
